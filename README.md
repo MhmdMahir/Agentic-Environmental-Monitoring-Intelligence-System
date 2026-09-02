@@ -12,35 +12,35 @@ In addition to monitoring capabilities, the system provides an **AI-powered chat
 
 ### Environmental Monitoring
 
-* Real-time environmental monitoring
-* Silver corrosion detection
-* Copper corrosion detection
-* Sensor data collection and historical records
-* Device and sensor status monitoring
+- Real-time environmental monitoring
+- Silver corrosion detection
+- Copper corrosion detection
+- Sensor data collection and historical records
+- Device and sensor status monitoring
 
 ### Dashboard & Device Management
 
-* Centralized monitoring dashboard
-* IoT device management
-* Device status monitoring
-* Sensor status monitoring
-* Location-based device organization
-* Historical monitoring data
+- Centralized monitoring dashboard
+- IoT device management
+- Device status monitoring
+- Sensor status monitoring
+- Location-based device organization
+- Historical monitoring data
 
 ### Role-Based Access Control
 
-* User authentication
-* Role-based permissions
-* Company-based user management
-* Controlled access to monitoring and system features
+- User authentication
+- Role-based permissions
+- Company-based user management
+- Controlled access to monitoring and system features
 
 ### AI Chatbot
 
-* **Virtual Data Scientist (VDS)** for technical and data-oriented analysis
-* **Virtual Business Intelligence (VBI)** for business and operational insights
-* **Retrieval-Augmented Generation (RAG)** for document-based knowledge retrieval
-* Conversation and message history
-* AI-assisted interpretation of environmental and corrosion data
+- **Virtual Data Scientist (VDS)** for technical and data-oriented analysis
+- **Virtual Business Intelligence (VBI)** for business and operational insights
+- **Retrieval-Augmented Generation (RAG)** for document-based knowledge retrieval
+- Conversation and message history
+- AI-assisted interpretation of environmental and corrosion data
 
 ## System Scope
 
@@ -48,14 +48,14 @@ The system is designed around the following hierarchy:
 
 ```text
 Company
-   │
-   └── Location
-          │
-          └── IoT Device
-                 │
-                 └── Sensors
-                        │
-                        └── Environmental & Corrosion Readings
+│
+└── Location
+    │
+    └── IoT Device
+        │
+        └── Sensors
+            │
+            └── Environmental & Corrosion Readings
 ```
 
 The collected data can then be accessed through the monitoring dashboard or analysed through the AI chatbot.
@@ -64,16 +64,16 @@ The collected data can then be accessed through the monitoring dashboard or anal
 
 The project includes an Entity Relationship Diagram (ERD) representing the database structure required to support:
 
-* Company and user management
-* Role-based access control
-* Physical monitoring locations
-* IoT devices and sensors
-* Environmental and corrosion readings
-* Dashboards
-* AI chatbot conversations
-* VDS and VBI
-* AI models
-* RAG documents
+- Company and user management
+- Role-based access control
+- Physical monitoring locations
+- IoT devices and sensors
+- Environmental and corrosion readings
+- Dashboards
+- AI chatbot conversations
+- VDS and VBI
+- AI models
+- RAG documents
 
 ## ERD
 
@@ -87,6 +87,63 @@ The diagram can be opened and edited using **diagrams.net (draw.io)**.
 
 The overall goal of the project is to provide a centralized IoT monitoring platform that combines **real-time environmental and corrosion monitoring with AI-assisted data analysis and business intelligence**, enabling users to better understand environmental conditions, identify potential issues, and support informed decision-making.
 
+## Project Documentation
 
-> Use this link to contribute the joined folder   
-> [Link](https://drive.google.com/drive/folders/17ShQYRmxdXBZvGf09qhdmQFAksahUrNZ?usp=sharing)
+The project documentation is organized as follows:
+
+```text
+Project Management/
+│
+├── 01_Project_Overview.md
+├── 02_Requirements.md
+├── 03_Project_Plan.xlsx
+├── 04_Task_Backlog.xlsx
+├── 05_Team_Roles.md
+│
+├── Meetings/
+│   ├── 2026-09-02.md
+│   ├── 2026-09-09.md
+│   └── ...
+│
+├── System_Design/
+│   ├── ERD.drawio
+│   ├── Architecture.drawio
+│   ├── Use_Case.drawio
+│   └── Data_Flow.drawio
+│
+├── Development/
+│   ├── Development_Log.md
+│   ├── Setup_Guide.md
+│   └── Technical_Decisions.md
+│
+├── Testing/
+│   ├── Test_Cases.xlsx
+│   ├── Bug_Log.xlsx
+│   └── Test_Results/
+│
+├── IoT/
+│   ├── Device_Inventory.xlsx
+│   ├── Sensor_Inventory.xlsx
+│   └── Device_Testing.md
+│
+├── AI/
+│   ├── VDS.md
+│   ├── VBI.md
+│   ├── RAG.md
+│   └── AI_Experiments.md
+│
+├── Risks/
+│   └── Risk_Register.xlsx
+│
+└── References/
+    ├── Papers/
+    ├── Documentation/
+    └── Links.md
+```
+
+### Shared Project Folder
+
+Project members can access and contribute to the shared project folder using the following link:
+
+> **[Shared Project Folder](https://drive.google.com/drive/folders/17ShQYRmxdXBZvGf09qhdmQFAksahUrNZ?usp=sharing)**
+
