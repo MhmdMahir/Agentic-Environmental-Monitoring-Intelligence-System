@@ -1,0 +1,85 @@
+<mxfile host="app.diagrams.net" modified="2026-09-01T00:00:00.000Z" agent="ChatGPT" version="24.7.17">
+  <diagram id="angstrom-erd" name="Angstrom IoT ERD">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="company" value="&lt;b&gt;COMPANY&lt;/b&gt;&lt;hr&gt;PK company_id&lt;br&gt;company_name&lt;br&gt;company_email&lt;br&gt;company_phone&lt;br&gt;address&lt;br&gt;created_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="50" width="220" height="180" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="role" value="&lt;b&gt;ROLE&lt;/b&gt;&lt;hr&gt;PK role_id&lt;br&gt;role_name&lt;br&gt;description" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="320" y="50" width="190" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="user" value="&lt;b&gt;USER&lt;/b&gt;&lt;hr&gt;PK user_id&lt;br&gt;FK company_id&lt;br&gt;FK role_id&lt;br&gt;name&lt;br&gt;email&lt;br&gt;password&lt;br&gt;status&lt;br&gt;created_at&lt;br&gt;last_login" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="300" y="250" width="230" height="210" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="location" value="&lt;b&gt;LOCATION&lt;/b&gt;&lt;hr&gt;PK location_id&lt;br&gt;FK company_id&lt;br&gt;location_name&lt;br&gt;address&lt;br&gt;latitude&lt;br&gt;longitude&lt;br&gt;description&lt;br&gt;status" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="220" height="180" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="device" value="&lt;b&gt;DEVICE&lt;/b&gt;&lt;hr&gt;PK device_id&lt;br&gt;FK location_id&lt;br&gt;device_name&lt;br&gt;device_serial_no&lt;br&gt;device_type&lt;br&gt;status&lt;br&gt;firmware_version&lt;br&gt;installation_date&lt;br&gt;last_seen&lt;br&gt;created_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="550" width="230" height="220" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="sensor" value="&lt;b&gt;SENSOR&lt;/b&gt;&lt;hr&gt;PK sensor_id&lt;br&gt;FK device_id&lt;br&gt;sensor_type&lt;br&gt;sensor_name&lt;br&gt;unit&lt;br&gt;status&lt;br&gt;calibration_date&lt;br&gt;created_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="330" y="550" width="220" height="190" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="reading" value="&lt;b&gt;SENSOR_READING&lt;/b&gt;&lt;hr&gt;PK reading_id&lt;br&gt;FK sensor_id&lt;br&gt;recorded_at&lt;br&gt;value&lt;br&gt;unit&lt;br&gt;quality_status" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="610" y="560" width="220" height="160" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="dashboard" value="&lt;b&gt;DASHBOARD&lt;/b&gt;&lt;hr&gt;PK dashboard_id&lt;br&gt;FK user_id&lt;br&gt;dashboard_name&lt;br&gt;description&lt;br&gt;layout_config&lt;br&gt;created_at&lt;br&gt;updated_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="600" y="50" width="230" height="180" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="conversation" value="&lt;b&gt;CONVERSATION&lt;/b&gt;&lt;hr&gt;PK conversation_id&lt;br&gt;FK user_id&lt;br&gt;FK model_id&lt;br&gt;conversation_title&lt;br&gt;conversation_type&lt;br&gt;started_at&lt;br&gt;last_activity" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="880" y="250" width="240" height="180" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="message" value="&lt;b&gt;MESSAGE&lt;/b&gt;&lt;hr&gt;PK message_id&lt;br&gt;FK conversation_id&lt;br&gt;FK model_id&lt;br&gt;sender_type&lt;br&gt;message_content&lt;br&gt;timestamp" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="880" y="500" width="240" height="170" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="model" value="&lt;b&gt;MODEL&lt;/b&gt;&lt;hr&gt;PK model_id&lt;br&gt;model_name&lt;br&gt;model_type&lt;br&gt;version&lt;br&gt;provider&lt;br&gt;configuration&lt;br&gt;status&lt;br&gt;created_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="250" width="220" height="190" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="vds" value="&lt;b&gt;VDS&lt;/b&gt;&lt;hr&gt;PK vds_id&lt;br&gt;FK model_id&lt;br&gt;name&lt;br&gt;description&lt;br&gt;version&lt;br&gt;status" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="510" width="220" height="160" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="vbi" value="&lt;b&gt;VBI&lt;/b&gt;&lt;hr&gt;PK vbi_id&lt;br&gt;FK model_id&lt;br&gt;name&lt;br&gt;description&lt;br&gt;version&lt;br&gt;status" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="730" width="220" height="160" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="document" value="&lt;b&gt;DOCUMENT&lt;/b&gt;&lt;hr&gt;PK document_id&lt;br&gt;FK company_id&lt;br&gt;FK uploaded_by&lt;br&gt;document_name&lt;br&gt;document_type&lt;br&gt;file_path&lt;br&gt;content&lt;br&gt;status&lt;br&gt;uploaded_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;align=left;verticalAlign=top;spacingTop=8;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="600" y="770" width="230" height="210" as="geometry"/>
+        </mxCell>
+
+        <!-- Relationships -->
+        <mxCell id="e1" value="has" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="company" target="user"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="has" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="company" target="location"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="has" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="role" target="user"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="contains" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="location" target="device"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" value="contains" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="device" target="sensor"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" value="produces" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="sensor" target="reading"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="owns" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="user" target="dashboard"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" value="starts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="user" target="conversation"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" value="contains" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="conversation" target="message"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" value="uses" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="model" target="conversation"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" value="generates" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="model" target="message"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" value="uses" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="model" target="vds"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e13" value="uses" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="model" target="vbi"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e14" value="owns" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="company" target="document"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e15" value="uploads" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="user" target="document"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e16" value="uses" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;" edge="1" parent="1" source="model" target="message"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
