@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import heroImg from './assets/hero.png'
 
-type User = { name: string; email?: string }
+type User = { name: string; email?: string; org: string }
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -40,7 +40,9 @@ function App() {
           element={
             user ? (
               <>
-                <p>Hello {user.name}</p>
+                <p>Organization: {user.org}</p>
+                <p>Username: {user.name}</p>
+                <p>Email: {user.email ?? '—'}</p>
                 <a href="/auth/logout">Log out</a>
               </>
             ) : (

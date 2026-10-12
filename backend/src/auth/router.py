@@ -1,4 +1,5 @@
 import secrets
+from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -35,9 +36,14 @@ def callback(code: str, state: str, request: Request):
     return resp
 
 
+@lru_cache  # ponytail: never refreshes; restart backend after renaming an org in Casdoor
+def org_display_name(org: str) -> str:
+    return sdk.get_organization(org).displayName or org
+
+
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
-    return {"name": user["name"], "email": user.get("email")}
+    return {"name": user["name"], "email": user.get("email"), "org": org_display_name(user["owner"])}
 
 
 @router.get("/logout")
