@@ -197,3 +197,28 @@ def test_invite_slash_name_422_nothing_created(fake, mail):
     assert r.status_code == 422
     fake.add_user.assert_not_called()
     mail.assert_not_called()
+
+
+def test_invite_emails_the_generated_password(fake, mail):
+    fake.get_user_by_email.return_value = None
+    fake.get_user.return_value = None
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": []})
+    assert r.status_code == 201
+    created = fake.add_user.call_args.args[0]
+    assert mail.call_args.args[3] == created.password
+
+
+def test_invite_password_is_10_characters(fake, mail):
+    fake.get_user_by_email.return_value = None
+    fake.get_user.return_value = None
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": []})
+    assert r.status_code == 201
+    assert len(mail.call_args.args[3]) == 10
+
+
+def test_invite_body_has_company_username_password_lines():
+    from src.admin.mail import invite_body
+
+    assert invite_body("abc-company", "member", "Ab3dEf9gHi") == (
+        "Company: abc-company\nUsername: member\nPassword: Ab3dEf9gHi\n"
+    )

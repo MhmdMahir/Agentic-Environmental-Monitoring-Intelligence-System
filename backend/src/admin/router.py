@@ -1,4 +1,5 @@
 import secrets
+import string
 from datetime import datetime, timezone
 
 from casdoor.user import User
@@ -6,12 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 
 from src.admin.casdoor import list_users, org_sdk, set_features
-from src.admin.config import admin_settings
 from src.admin.deps import FEATURES, org_admin
 from src.admin.mail import send_invite
 from src.auth.router import org_display_name
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+PASSWORD_CHARS = string.ascii_letters + string.digits
+
+
+def new_password() -> str:
+    return "".join(secrets.choice(PASSWORD_CHARS) for _ in range(10))
 
 
 class FeaturesIn(BaseModel):
@@ -60,12 +66,13 @@ def invite(body: InviteIn, admin: dict = Depends(org_admin)):
     s = org_sdk(org)
     if s.get_user_by_email(body.email) is not None or s.get_user(body.name) is not None:
         raise HTTPException(409, "User already exists")
+    password = new_password()
     user = User.new(org, body.name, datetime.now(timezone.utc).isoformat(), body.name, body.email)
-    user.password = secrets.token_urlsafe(24)  # throwaway; the invitee sets their own via the link
+    user.password = password
     s.add_user(user)
     set_features(s, body.name, set(body.features))
     try:
-        send_invite(body.email, body.name, org_display_name(org), admin_settings.INVITE_LINK)
+        send_invite(body.email, body.name, org_display_name(org), password)
     except Exception:
         raise HTTPException(502, "user created, email failed")
     return {"name": body.name, "email": body.email, "features": sorted(body.features)}
