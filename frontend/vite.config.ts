@@ -5,5 +5,5 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   // Same-origin /auth so the backend's httponly cookie works without CORS
-  server: { proxy: { '/auth': 'http://localhost:8080' } },
+  server: { proxy: { '/auth': 'http://localhost:8080', '/admin': 'http://localhost:8080' } },
 })
