@@ -80,6 +80,18 @@ Skip this whole step if a teammate gave you the `.env` values for a shared Casdo
    - Organization: `armstrong-environment-monitor`
    - Name: e.g. `testuser`, Display name: anything
    - Save, then open the user and use "Set password".
+8. **(Optional) Add "Sign in with Google".** Skip this if password login is enough.
+   Ask the project lead for the Google **Client ID** and **Client secret** (do not post them in group chats or commit them).
+   - Left menu: Providers, then Add.
+   - Category: `OAuth`. Type: `Google`. Name: `google` (or anything).
+   - Paste the Client ID and Client secret. Save & Exit.
+   - Left menu: Applications, open `armstrong-environment-monitor`.
+   - Find **Providers**, click Add, pick the `google` provider you just made. Save & Exit.
+   - Open http://localhost:5173, click Log in. A Google button should appear on the Casdoor page.
+
+   If Google shows "redirect_uri_mismatch": the Casdoor callback URL (shown on the provider page in Casdoor)
+   must be listed under "Authorized redirect URIs" for that Google client in Google Cloud Console.
+   Because every teammate uses `localhost:8000`, the lead adds it once and it works for everyone.
 
 ## 4. Configure the backend
 
