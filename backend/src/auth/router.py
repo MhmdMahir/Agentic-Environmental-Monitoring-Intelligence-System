@@ -27,7 +27,7 @@ def callback(code: str, state: str, request: Request):
     token = sdk.get_oauth_token(code=code)
     if "access_token" not in token:  # SDK returns the error JSON instead of raising
         raise HTTPException(400, token.get("error_description", "Login failed"))
-    resp = RedirectResponse("/auth/me")
+    resp = RedirectResponse("/")
     resp.set_cookie("access_token", token["access_token"], httponly=True)
     resp.delete_cookie("oauth_state")
     return resp
