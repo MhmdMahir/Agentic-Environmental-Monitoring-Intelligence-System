@@ -1,9 +1,0 @@
-[project]
-name = "backend"
-version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = [
-    "casdoor>=1.43.3",
-    "fastapi[standard]>=0.143.0",
-    "pydantic-settings>=2.15.0",
-]
