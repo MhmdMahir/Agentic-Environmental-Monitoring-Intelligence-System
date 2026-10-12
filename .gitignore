@@ -1,3 +1,6 @@
 conf
 db-data
 logs
+.env
+.venv/
+__pycache__/

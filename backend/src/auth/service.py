@@ -1,0 +1,14 @@
+from pathlib import Path
+
+from casdoor import CasdoorSDK
+
+from src.auth.config import auth_settings
+
+sdk = CasdoorSDK(
+    endpoint=auth_settings.CASDOOR_ENDPOINT,
+    client_id=auth_settings.CASDOOR_CLIENT_ID,
+    client_secret=auth_settings.CASDOOR_CLIENT_SECRET,
+    certificate=Path(auth_settings.CASDOOR_CERT_PATH).read_text(),
+    org_name=auth_settings.CASDOOR_ORG,
+    application_name=auth_settings.CASDOOR_APP,
+)
