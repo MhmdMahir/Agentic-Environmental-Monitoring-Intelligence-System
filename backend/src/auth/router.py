@@ -1,8 +1,10 @@
 import secrets
 from functools import lru_cache
 
+from casdoor.user import User
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 
 from src.auth.config import auth_settings
 from src.auth.dependencies import current_user
@@ -52,3 +54,20 @@ def logout(request: Request):
     resp = RedirectResponse("/")
     resp.delete_cookie("session")
     return resp
+
+
+class PasswordIn(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=8)
+
+
+@router.post("/password")
+def change_password(body: PasswordIn, user: dict = Depends(current_user)):
+    # Check the current password first: the SDK call runs with the app's credentials, not the user's.
+    check = User()
+    check.owner, check.name, check.password = user["owner"], user["name"], body.old_password
+    if not sdk.check_user_password(check):
+        raise HTTPException(403, "Current password is wrong")
+    if not sdk.set_password(user["owner"], user["name"], body.old_password, body.new_password):
+        raise HTTPException(502, "Casdoor refused the password change")
+    return {"ok": True}
