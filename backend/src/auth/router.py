@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 
 from src.auth.config import auth_settings
 from src.auth.dependencies import current_user
-from src.auth.service import sdk
+from src.auth.service import sdk, sessions
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,8 +27,10 @@ def callback(code: str, state: str, request: Request):
     token = sdk.get_oauth_token(code=code)
     if "access_token" not in token:  # SDK returns the error JSON instead of raising
         raise HTTPException(400, token.get("error_description", "Login failed"))
+    sid = secrets.token_urlsafe(32)
+    sessions[sid] = token["access_token"]
     resp = RedirectResponse("/dashboard")
-    resp.set_cookie("access_token", token["access_token"], httponly=True)
+    resp.set_cookie("session", sid, httponly=True)
     resp.delete_cookie("oauth_state")
     return resp
 
@@ -39,7 +41,8 @@ def me(user: dict = Depends(current_user)):
 
 
 @router.get("/logout")
-def logout():
+def logout(request: Request):
+    sessions.pop(request.cookies.get("session", ""), None)
     resp = RedirectResponse("/")
-    resp.delete_cookie("access_token")
+    resp.delete_cookie("session")
     return resp
