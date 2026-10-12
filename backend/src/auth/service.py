@@ -11,4 +11,6 @@ sdk = CasdoorSDK(
     certificate=Path(auth_settings.CASDOOR_CERT_PATH).read_text(),
     org_name=auth_settings.CASDOOR_ORG,
     application_name=auth_settings.CASDOOR_APP,
+    # SDK otherwise rewrites :8000 to :7001 for the login page
+    front_endpoint=auth_settings.CASDOOR_ENDPOINT,
 )
