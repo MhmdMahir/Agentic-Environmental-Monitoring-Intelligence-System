@@ -45,7 +45,12 @@ def org_display_name(org: str) -> str:
 
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
-    return {"name": user["name"], "email": user.get("email"), "org": org_display_name(user["owner"])}
+    return {
+        "name": user["name"],
+        "email": user.get("email"),
+        "org": org_display_name(user["owner"]),
+        "isAdmin": bool(user.get("isAdmin")),
+    }
 
 
 @router.get("/logout")

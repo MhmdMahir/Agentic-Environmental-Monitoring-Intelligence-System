@@ -4,7 +4,7 @@ import heroImg from './assets/hero.png'
 import Admin from './Admin'
 import ResetPassword from './ResetPassword'
 
-type User = { name: string; email?: string; org: string }
+type User = { name: string; email?: string; org: string; isAdmin: boolean }
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -46,7 +46,7 @@ function App() {
                 <p>Username: {user.name}</p>
                 <p>Email: {user.email ?? '—'}</p>
                 <ResetPassword />
-                <a href="/members">Manage members</a>
+                {user.isAdmin && <a href="/members">Manage members</a>}
                 <a href="/auth/logout">Log out</a>
               </>
             ) : (
