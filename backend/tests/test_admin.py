@@ -142,3 +142,58 @@ def test_check_name_rejects_slash():
     with pytest.raises(HTTPException) as e:
         admin_router.check_name("otherorg/bob")
     assert e.value.status_code == 422
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    sent = MagicMock()
+    monkeypatch.setattr(admin_router, "send_invite", sent)
+    monkeypatch.setattr(admin_router, "org_display_name", lambda org: "Acme Inc")
+    return sent
+
+
+def test_invite_ok(fake, mail):
+    fake.get_user_by_email.return_value = None
+    fake.get_user.return_value = None
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": ["alerts"]})
+    assert r.status_code == 201
+    created = fake.add_user.call_args.args[0]
+    assert created.owner == "acme" and created.email == "b@x.com" and created.password
+    fake.assign_role_to_user.assert_called_once_with("bob", "feature:alerts")
+    mail.assert_called_once()
+
+
+def test_invite_duplicate_email_409_no_mail(fake, mail):
+    fake.get_user_by_email.return_value = NS(name="bob")
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob2", "features": []})
+    assert r.status_code == 409
+    fake.add_user.assert_not_called()
+    mail.assert_not_called()
+
+
+def test_invite_unknown_feature_422_nothing_created(fake, mail):
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": ["hacker"]})
+    assert r.status_code == 422
+    fake.add_user.assert_not_called()
+
+
+def test_invite_email_failure_502_user_kept(fake, mail):
+    fake.get_user_by_email.return_value = None
+    fake.get_user.return_value = None
+    mail.side_effect = OSError("smtp down")
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": []})
+    assert r.status_code == 502
+    assert "user created, email failed" in r.json()["detail"]
+    fake.add_user.assert_called_once()
+
+
+def test_invite_bad_email_422(fake, mail):
+    r = client.post("/admin/users", json={"email": "nope", "name": "bob", "features": []})
+    assert r.status_code == 422
+
+
+def test_invite_slash_name_422_nothing_created(fake, mail):
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "otherorg/bob", "features": []})
+    assert r.status_code == 422
+    fake.add_user.assert_not_called()
+    mail.assert_not_called()

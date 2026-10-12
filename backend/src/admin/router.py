@@ -1,14 +1,27 @@
+import secrets
+from datetime import datetime, timezone
+
+from casdoor.user import User
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 from src.admin.casdoor import list_users, org_sdk, set_features
+from src.admin.config import admin_settings
 from src.admin.deps import FEATURES, org_admin
+from src.admin.mail import send_invite
+from src.auth.router import org_display_name
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 class FeaturesIn(BaseModel):
     features: list[str]
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    name: str
+    features: list[str] = []
 
 
 def check_features(features: list[str]) -> None:
@@ -37,3 +50,22 @@ def put_features(name: str, body: FeaturesIn, admin: dict = Depends(org_admin)):
         raise HTTPException(404, "No such user")
     set_features(s, name, set(body.features))
     return {"features": sorted(body.features)}
+
+
+@router.post("/users", status_code=201)
+def invite(body: InviteIn, admin: dict = Depends(org_admin)):
+    check_name(body.name)
+    check_features(body.features)
+    org = admin["owner"]
+    s = org_sdk(org)
+    if s.get_user_by_email(body.email) is not None or s.get_user(body.name) is not None:
+        raise HTTPException(409, "User already exists")
+    user = User.new(org, body.name, datetime.now(timezone.utc).isoformat(), body.name, body.email)
+    user.password = secrets.token_urlsafe(24)  # throwaway; the invitee sets their own via the link
+    s.add_user(user)
+    set_features(s, body.name, set(body.features))
+    try:
+        send_invite(body.email, body.name, org_display_name(org), admin_settings.INVITE_LINK)
+    except Exception:
+        raise HTTPException(502, "user created, email failed")
+    return {"name": body.name, "email": body.email, "features": sorted(body.features)}
