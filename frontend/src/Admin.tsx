@@ -13,6 +13,7 @@ export default function Admin() {
   const [rows, setRows] = useState<Row[]>([])
   const [error, setError] = useState('')
   const [form, setForm] = useState({ email: '', name: '' })
+  const [busy, setBusy] = useState(false)
 
   const load = () =>
     fetch('/admin/users').then(async (r) => {
@@ -26,11 +27,19 @@ export default function Admin() {
     load()
   }, [])
 
+  // One PUT at a time: each PUT replaces the whole feature list, so a click sent before the
+  // previous PUT's reload finishes would overwrite that earlier change.
   const toggle = async (row: Row, f: string) => {
-    const next = row.features.includes(f) ? row.features.filter((x) => x !== f) : [...row.features, f]
-    const r = await fetch(`/admin/users/${encodeURIComponent(row.name)}/features`, json('PUT', { features: next }))
-    setError(r.ok ? '' : 'Update failed')
-    load()
+    if (busy) return
+    setBusy(true)
+    try {
+      const next = row.features.includes(f) ? row.features.filter((x) => x !== f) : [...row.features, f]
+      const r = await fetch(`/admin/users/${encodeURIComponent(row.name)}/features`, json('PUT', { features: next }))
+      setError(r.ok ? '' : 'Update failed')
+      await load()
+    } finally {
+      setBusy(false)
+    }
   }
 
   const invite = async (e: React.FormEvent) => {
@@ -67,7 +76,7 @@ export default function Admin() {
               <td>{row.name}</td>
               {features.map((f) => (
                 <td key={f}>
-                  <input type="checkbox" checked={row.features.includes(f)} onChange={() => toggle(row, f)} />
+                  <input type="checkbox" disabled={busy} checked={row.features.includes(f)} onChange={() => toggle(row, f)} />
                 </td>
               ))}
             </tr>
