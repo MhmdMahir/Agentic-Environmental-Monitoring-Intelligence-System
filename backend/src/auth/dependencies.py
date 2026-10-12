@@ -14,7 +14,14 @@ def current_user(request: Request) -> dict:
         raise HTTPException(401, "Not logged in")
     try:
         key = jwks.get_signing_key_from_jwt(token).key
-        # checks signature + expiry + audience
-        return jwt.decode(token, key, algorithms=["RS256"], audience=auth_settings.CASDOOR_CLIENT_ID)
+        # checks signature + expiry; audience checked below
+        user = jwt.decode(token, key, algorithms=["RS256"], options={"verify_aud": False})
     except Exception:
         raise HTTPException(401, "Invalid or expired token")
+    # Shared Casdoor app issues aud "<clientId>-org-<user's org>" for each org
+    cid = auth_settings.CASDOOR_CLIENT_ID
+    aud = user.get("aud")
+    aud = aud if isinstance(aud, list) else [aud]
+    if not {cid, f"{cid}-org-{user.get('owner')}"} & set(aud):
+        raise HTTPException(401, "Invalid or expired token")
+    return user
