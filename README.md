@@ -90,3 +90,26 @@ The overall goal of the project is to provide a centralized IoT monitoring platf
 
 > Use this link to contribute the joined folder   
 > [Link](https://drive.google.com/drive/folders/17ShQYRmxdXBZvGf09qhdmQFAksahUrNZ?usp=sharing)
+## Local Setup
+
+Requires Docker, Python 3 and Node.
+
+1. **Start Casdoor and Postgres:** `docker compose up -d`, then open http://localhost:8000 (default login `admin` / `123`, change it).
+2. **Create a Casdoor application:** in Casdoor, add an organization and an application. Set its redirect URL to `http://localhost:5173/auth/callback`. Copy the client id and secret. (Or ask a teammate for the shared `.env` values.)
+3. **Backend config:** `cp backend/.env.example backend/.env` and fill in the client id, secret, organization name and application name.
+4. **Run the backend** (port 8080):
+   ```
+   cd backend
+   python -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   python -m src.main
+   ```
+5. **Run the frontend** (port 5173, proxies `/auth` to the backend):
+   ```
+   cd frontend
+   npm install
+   npm run dev
+   ```
+6. Open http://localhost:5173 and log in.
+
+Login sessions are kept in backend memory, so restarting the backend logs everyone out.
