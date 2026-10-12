@@ -6,8 +6,8 @@ from casdoor.user import User
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 
-from src.admin.casdoor import list_users, org_sdk, set_features
-from src.admin.deps import FEATURES, org_admin
+from src.admin.casdoor import list_users, org_sdk, set_features, set_role
+from src.admin.deps import FEATURES, ROLES, org_admin
 from src.admin.mail import send_invite
 from src.auth.router import org_display_name
 
@@ -24,9 +24,14 @@ class FeaturesIn(BaseModel):
     features: list[str]
 
 
+class RoleIn(BaseModel):
+    role: str
+
+
 class InviteIn(BaseModel):
     email: EmailStr
     name: str
+    role: str = ROLES[0]
     features: list[str] = []
 
 
@@ -34,6 +39,11 @@ def check_features(features: list[str]) -> None:
     bad = set(features) - set(FEATURES)
     if bad:
         raise HTTPException(422, f"Unknown features: {sorted(bad)}")
+
+
+def check_role(role: str) -> None:
+    if role not in ROLES:
+        raise HTTPException(422, f"Unknown role: {role}")
 
 
 def check_name(name: str) -> None:
@@ -44,7 +54,7 @@ def check_name(name: str) -> None:
 
 @router.get("/users")
 def users(admin: dict = Depends(org_admin)):
-    return {"features": FEATURES, "users": list_users(org_sdk(admin["owner"]))}
+    return {"features": FEATURES, "roles": ROLES, "users": list_users(org_sdk(admin["owner"]))}
 
 
 @router.put("/users/{name}/features")
@@ -58,9 +68,21 @@ def put_features(name: str, body: FeaturesIn, admin: dict = Depends(org_admin)):
     return {"features": sorted(body.features)}
 
 
+@router.put("/users/{name}/role")
+def put_role(name: str, body: RoleIn, admin: dict = Depends(org_admin)):
+    check_name(name)
+    check_role(body.role)
+    s = org_sdk(admin["owner"])
+    if s.get_user(name) is None:
+        raise HTTPException(404, "No such user")
+    set_role(s, name, body.role)
+    return {"role": body.role}
+
+
 @router.post("/users", status_code=201)
 def invite(body: InviteIn, admin: dict = Depends(org_admin)):
     check_name(body.name)
+    check_role(body.role)
     check_features(body.features)
     org = admin["owner"]
     s = org_sdk(org)
@@ -70,9 +92,10 @@ def invite(body: InviteIn, admin: dict = Depends(org_admin)):
     user = User.new(org, body.name, datetime.now(timezone.utc).isoformat(), body.name, body.email)
     user.password = password
     s.add_user(user)
+    set_role(s, body.name, body.role)
     set_features(s, body.name, set(body.features))
     try:
         send_invite(body.email, body.name, org_display_name(org), password)
     except Exception:
         raise HTTPException(502, "user created, email failed")
-    return {"name": body.name, "email": body.email, "features": sorted(body.features)}
+    return {"name": body.name, "email": body.email, "role": body.role, "features": sorted(body.features)}
