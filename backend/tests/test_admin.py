@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.admin import casdoor
-from src.admin.deps import FEATURES, org_admin, require_feature
+from src.admin.deps import FEATURES, ROLES, operator, org_admin, require_feature
 
 
 def test_org_admin_rejects_non_admin():
@@ -19,7 +19,7 @@ def test_org_admin_passes_admin():
     assert org_admin(u) is u
 
 
-@pytest.mark.parametrize("roles", [[{"name": "feature:alerts"}], ["feature:alerts"]])
+@pytest.mark.parametrize("roles", [[{"name": "feature_alerts"}], ["feature_alerts"]])
 def test_require_feature_accepts_dict_or_str_roles(roles):
     u = {"roles": roles}
     assert require_feature("alerts")(u) is u
@@ -27,7 +27,7 @@ def test_require_feature_accepts_dict_or_str_roles(roles):
 
 def test_require_feature_403_without_role():
     with pytest.raises(HTTPException) as e:
-        require_feature("alerts")({"roles": [{"name": "feature:history"}]})
+        require_feature("alerts")({"roles": [{"name": "feature_history"}]})
     assert e.value.status_code == 403
 
 
@@ -38,16 +38,16 @@ def role(name, users=()):
 def test_set_features_adds_and_removes_only_the_diff():
     s = MagicMock()
     s.org_name = "acme"
-    s.get_user_roles.return_value = [role("feature:history"), role("unrelated")]
-    s.get_role.return_value = role("feature:alerts")  # already exists
+    s.get_user_roles.return_value = [role("feature_history"), role("unrelated")]
+    s.get_role.return_value = role("feature_alerts")  # already exists
     casdoor.set_features(s, "bob", {"alerts"})
-    s.assign_role_to_user.assert_called_once_with("bob", "feature:alerts")
-    s.remove_role_from_user.assert_called_once_with("bob", "feature:history")
+    s.assign_role_to_user.assert_called_once_with("bob", "feature_alerts")
+    s.remove_role_from_user.assert_called_once_with("bob", "feature_history")
 
 
 def test_set_features_empty_removes_all_feature_roles():
     s = MagicMock()
-    s.get_user_roles.return_value = [role("feature:history"), role("feature:alerts")]
+    s.get_user_roles.return_value = [role("feature_history"), role("feature_alerts")]
     casdoor.set_features(s, "bob", set())
     assert s.remove_role_from_user.call_count == 2
     s.assign_role_to_user.assert_not_called()
@@ -60,18 +60,63 @@ def test_set_features_creates_missing_role():
     s.get_role.return_value = None
     casdoor.set_features(s, "bob", {FEATURES[0]})
     s.add_role.assert_called_once()
-    assert s.add_role.call_args.args[0].name == f"feature:{FEATURES[0]}"
+    assert s.add_role.call_args.args[0].name == f"feature_{FEATURES[0]}"
     s.assign_role_to_user.assert_called_once()
 
 
 def test_list_users_maps_roles_to_features():
     s = MagicMock()
     s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com"), NS(owner="acme", name="amy", email="a@x.com")]
-    s.get_roles.return_value = [role("feature:alerts", ["acme/bob"]), role("other", ["acme/amy"])]
+    s.get_roles.return_value = [role("feature_alerts", ["acme/bob"]), role("other", ["acme/amy"])]
     assert casdoor.list_users(s) == [
-        {"name": "bob", "email": "b@x.com", "features": ["alerts"]},
-        {"name": "amy", "email": "a@x.com", "features": []},
+        {"name": "bob", "email": "b@x.com", "role": "viewer", "features": ["alerts"]},
+        {"name": "amy", "email": "a@x.com", "role": "viewer", "features": []},
     ]
+
+
+def test_list_users_reads_role():
+    s = MagicMock()
+    s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com")]
+    s.get_roles.return_value = [role("role_operator", ["acme/bob"])]
+    assert casdoor.list_users(s)[0]["role"] == "operator"
+
+
+def test_set_role_swaps_old_role_and_keeps_features():
+    s = MagicMock()
+    s.get_user_roles.return_value = [role("role_viewer"), role("feature_alerts")]
+    s.get_role.return_value = role("role_operator")
+    casdoor.set_role(s, "bob", "operator")
+    s.assign_role_to_user.assert_called_once_with("bob", "role_operator")
+    s.remove_role_from_user.assert_called_once_with("bob", "role_viewer")
+
+
+def test_set_role_same_role_no_writes():
+    s = MagicMock()
+    s.get_user_roles.return_value = [role("role_operator")]
+    casdoor.set_role(s, "bob", "operator")
+    s.assign_role_to_user.assert_not_called()
+    s.remove_role_from_user.assert_not_called()
+
+
+def test_set_role_creates_missing_role():
+    s = MagicMock()
+    s.org_name = "acme"
+    s.get_user_roles.return_value = []
+    s.get_role.return_value = None
+    casdoor.set_role(s, "bob", "viewer")
+    assert s.add_role.call_args.args[0].name == "role_viewer"
+
+
+@pytest.mark.parametrize("u", [{"roles": [{"name": "role_operator"}]}, {"roles": ["role_operator"]}, {"isAdmin": True}])
+def test_operator_passes_operator_or_admin(u):
+    assert operator(u) is u
+
+
+@pytest.mark.parametrize("u", [{"roles": [{"name": "role_viewer"}]}, {"roles": []}])
+def test_operator_403_for_viewer(u):
+    with pytest.raises(HTTPException) as e:
+        operator(u)
+    assert e.value.status_code == 403
 
 
 from fastapi.testclient import TestClient
@@ -90,7 +135,7 @@ def fake(monkeypatch):
     s.org_name = "acme"
     s.get_user.return_value = NS(owner="acme", name="bob")
     s.get_user_roles.return_value = []
-    s.get_role.return_value = role("feature:alerts")
+    s.get_role.return_value = role("feature_alerts")
     monkeypatch.setattr(admin_router, "org_sdk", lambda org: s)
     app.dependency_overrides[current_user] = lambda: ADMIN
     yield s
@@ -110,12 +155,32 @@ def test_org_comes_from_token(fake, monkeypatch):
     r = client.get("/admin/users?org=evil")
     assert r.status_code == 200 and seen == ["acme"]
     assert r.json()["features"] == FEATURES
+    assert r.json()["roles"] == ROLES
+
+
+def test_put_role_ok(fake):
+    r = client.put("/admin/users/bob/role", json={"role": "operator"})
+    assert r.status_code == 200
+    fake.assign_role_to_user.assert_called_once_with("bob", "role_operator")
+
+
+def test_put_role_unknown_422_no_writes(fake):
+    r = client.put("/admin/users/bob/role", json={"role": "admin"})
+    assert r.status_code == 422
+    fake.assign_role_to_user.assert_not_called()
+
+
+def test_put_role_other_org_user_404_no_writes(fake):
+    fake.get_user.return_value = None
+    r = client.put("/admin/users/ghost/role", json={"role": "operator"})
+    assert r.status_code == 404
+    fake.assign_role_to_user.assert_not_called()
 
 
 def test_put_features_ok(fake):
     r = client.put("/admin/users/bob/features", json={"features": ["alerts"]})
     assert r.status_code == 200
-    fake.assign_role_to_user.assert_called_once_with("bob", "feature:alerts")
+    fake.assign_role_to_user.assert_called_once_with("bob", "feature_alerts")
 
 
 def test_put_features_unknown_feature_422_no_writes(fake):
@@ -159,8 +224,23 @@ def test_invite_ok(fake, mail):
     assert r.status_code == 201
     created = fake.add_user.call_args.args[0]
     assert created.owner == "acme" and created.email == "b@x.com" and created.password
-    fake.assign_role_to_user.assert_called_once_with("bob", "feature:alerts")
+    fake.assign_role_to_user.assert_any_call("bob", "feature_alerts")
+    fake.assign_role_to_user.assert_any_call("bob", "role_viewer")
     mail.assert_called_once()
+
+
+def test_invite_with_operator_role(fake, mail):
+    fake.get_user_by_email.return_value = None
+    fake.get_user.return_value = None
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "role": "operator"})
+    assert r.status_code == 201 and r.json()["role"] == "operator"
+    fake.assign_role_to_user.assert_called_once_with("bob", "role_operator")
+
+
+def test_invite_unknown_role_422_nothing_created(fake, mail):
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "role": "admin"})
+    assert r.status_code == 422
+    fake.add_user.assert_not_called()
 
 
 def test_invite_duplicate_email_409_no_mail(fake, mail):
@@ -222,3 +302,11 @@ def test_invite_body_has_company_username_password_lines():
     assert invite_body("abc-company", "member", "Ab3dEf9gHi") == (
         "Company: abc-company\nUsername: member\nPassword: Ab3dEf9gHi\n"
     )
+
+
+def test_role_names_have_no_casdoor_forbidden_chars():
+    # Casdoor rejects role names containing any of these.
+    from src.admin.deps import PREFIX, ROLE_PREFIX
+
+    for name in [PREFIX + f for f in FEATURES] + [ROLE_PREFIX + r for r in ROLES]:
+        assert not set(name) & set('/?:#&%=+;'), name

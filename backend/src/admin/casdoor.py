@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from casdoor.role import Role
 
-from src.admin.deps import PREFIX
+from src.admin.deps import PREFIX, ROLE_PREFIX, ROLES
 from src.auth.service import sdk
 
 
@@ -14,10 +14,9 @@ def org_sdk(org: str):
     return s
 
 
-def ensure_role(s, feature: str) -> None:
-    name = PREFIX + feature
+def ensure_role(s, name: str, description: str) -> None:
     if s.get_role(name) is None:
-        role = Role.new(s.org_name, name, datetime.now(timezone.utc).isoformat(), name, f"Access to {feature}")
+        role = Role.new(s.org_name, name, datetime.now(timezone.utc).isoformat(), name, description)
         role.isEnabled = True
         s.add_role(role)
 
@@ -25,19 +24,36 @@ def ensure_role(s, feature: str) -> None:
 def set_features(s, username: str, wanted: set[str]) -> None:
     current = {r.name[len(PREFIX):] for r in s.get_user_roles(username) if r.name.startswith(PREFIX)}
     for f in wanted - current:
-        ensure_role(s, f)
+        ensure_role(s, PREFIX + f, f"Access to {f}")
         s.assign_role_to_user(username, PREFIX + f)
     for f in current - wanted:
         s.remove_role_from_user(username, PREFIX + f)
 
 
+def set_role(s, username: str, wanted: str) -> None:
+    target = ROLE_PREFIX + wanted
+    current = {r.name for r in s.get_user_roles(username) if r.name.startswith(ROLE_PREFIX)}
+    if target not in current:
+        ensure_role(s, target, f"{wanted} member role")
+        s.assign_role_to_user(username, target)
+    for name in current - {target}:
+        s.remove_role_from_user(username, name)
+
+
 def list_users(s) -> list[dict]:
-    roles = [r for r in s.get_roles() if r.name.startswith(PREFIX)]
+    all_roles = s.get_roles()
+    features = [r for r in all_roles if r.name.startswith(PREFIX)]
+    roles = [r for r in all_roles if r.name.startswith(ROLE_PREFIX)]
+
+    def mine(rs, u):
+        return [r for r in rs if f"{u.owner}/{u.name}" in (r.users or [])]
+
     return [
         {
             "name": u.name,
             "email": u.email,
-            "features": sorted(r.name[len(PREFIX):] for r in roles if f"{u.owner}/{u.name}" in (r.users or [])),
+            "role": next((r.name[len(ROLE_PREFIX):] for r in mine(roles, u)), ROLES[0]),
+            "features": sorted(r.name[len(PREFIX):] for r in mine(features, u)),
         }
         for u in s.get_users()
     ]
