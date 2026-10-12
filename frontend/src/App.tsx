@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 type User = { name: string; email?: string }
 
@@ -14,12 +15,28 @@ function App() {
   }, [])
 
   if (loading) return <p>Loading…</p>
-  if (!user) return <a href="/auth/login">Log in</a>
+
+  // Login/callback happen server-side under /auth, so only app pages are routed here.
   return (
-    <>
-      <p>Hello {user.name}</p>
-      <a href="/auth/logout">Log out</a>
-    </>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <a href="/auth/login">Log in</a>} />
+        <Route
+          path="/"
+          element={
+            user ? (
+              <>
+                <p>Hello {user.name}</p>
+                <a href="/auth/logout">Log out</a>
+              </>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
