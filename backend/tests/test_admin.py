@@ -72,3 +72,73 @@ def test_list_users_maps_roles_to_features():
         {"name": "bob", "email": "b@x.com", "features": ["alerts"]},
         {"name": "amy", "email": "a@x.com", "features": []},
     ]
+
+
+from fastapi.testclient import TestClient
+
+from src.admin import router as admin_router
+from src.auth.dependencies import current_user
+from src.main import app
+
+ADMIN = {"owner": "acme", "isAdmin": True, "name": "root"}
+client = TestClient(app)
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    s = MagicMock()
+    s.org_name = "acme"
+    s.get_user.return_value = NS(owner="acme", name="bob")
+    s.get_user_roles.return_value = []
+    s.get_role.return_value = role("feature:alerts")
+    monkeypatch.setattr(admin_router, "org_sdk", lambda org: s)
+    app.dependency_overrides[current_user] = lambda: ADMIN
+    yield s
+    app.dependency_overrides.clear()
+
+
+def test_non_admin_gets_403(fake):
+    app.dependency_overrides[current_user] = lambda: {"owner": "acme", "isAdmin": False}
+    assert client.get("/admin/users").status_code == 403
+
+
+def test_org_comes_from_token(fake, monkeypatch):
+    seen = []
+    monkeypatch.setattr(admin_router, "org_sdk", lambda org: seen.append(org) or fake)
+    fake.get_users.return_value = []
+    fake.get_roles.return_value = []
+    r = client.get("/admin/users?org=evil")
+    assert r.status_code == 200 and seen == ["acme"]
+    assert r.json()["features"] == FEATURES
+
+
+def test_put_features_ok(fake):
+    r = client.put("/admin/users/bob/features", json={"features": ["alerts"]})
+    assert r.status_code == 200
+    fake.assign_role_to_user.assert_called_once_with("bob", "feature:alerts")
+
+
+def test_put_features_unknown_feature_422_no_writes(fake):
+    r = client.put("/admin/users/bob/features", json={"features": ["hacker"]})
+    assert r.status_code == 422
+    fake.assign_role_to_user.assert_not_called()
+
+
+def test_put_features_other_org_user_404_no_writes(fake):
+    fake.get_user.return_value = None
+    r = client.put("/admin/users/ghost/features", json={"features": ["alerts"]})
+    assert r.status_code == 404
+    fake.assign_role_to_user.assert_not_called()
+
+
+def test_put_features_name_with_slash_rejected(fake):
+    r = client.put("/admin/users/otherorg%2Fbob/features", json={"features": ["alerts"]})
+    assert r.status_code in (404, 422)
+    fake.assign_role_to_user.assert_not_called()
+
+
+def test_check_name_rejects_slash():
+    # The path form above cannot reach check_name (a path segment never holds "/"), so pin it directly.
+    with pytest.raises(HTTPException) as e:
+        admin_router.check_name("otherorg/bob")
+    assert e.value.status_code == 422
