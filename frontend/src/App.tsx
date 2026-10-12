@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import heroImg from './assets/hero.png'
+import Admin from './Admin'
 
 type User = { name: string; email?: string; org: string }
 
@@ -43,6 +44,7 @@ function App() {
                 <p>Organization: {user.org}</p>
                 <p>Username: {user.name}</p>
                 <p>Email: {user.email ?? '—'}</p>
+                <a href="/members">Manage members</a>
                 <a href="/auth/logout">Log out</a>
               </>
             ) : (
@@ -50,6 +52,7 @@ function App() {
             )
           }
         />
+        <Route path="/members" element={user ? <Admin /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
