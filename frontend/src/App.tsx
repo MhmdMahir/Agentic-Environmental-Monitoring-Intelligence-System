@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import heroImg from './assets/hero.png'
 
 type User = { name: string; email?: string }
 
@@ -16,13 +17,26 @@ function App() {
 
   if (loading) return <p>Loading…</p>
 
-  // Login/callback happen server-side under /auth, so only app pages are routed here.
+  // Backend redirects to "/" after login/logout, so "/" sends signed-in users to the dashboard.
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={user ? <Navigate to="/" replace /> : <a href="/auth/login">Log in</a>} />
         <Route
           path="/"
+          element={
+            user ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <>
+                <img src={heroImg} alt="" width={200} />
+                <h1>Armstrong Environment Monitor</h1>
+                <a href="/auth/login">Log in</a>
+              </>
+            )
+          }
+        />
+        <Route
+          path="/dashboard"
           element={
             user ? (
               <>
@@ -30,7 +44,7 @@ function App() {
                 <a href="/auth/logout">Log out</a>
               </>
             ) : (
-              <Navigate to="/login" replace />
+              <Navigate to="/" replace />
             )
           }
         />
