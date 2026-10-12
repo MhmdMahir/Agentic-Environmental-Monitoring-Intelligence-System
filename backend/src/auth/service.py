@@ -14,3 +14,7 @@ sdk = CasdoorSDK(
     # SDK otherwise rewrites :8000 to :7001 for the login page
     front_endpoint=auth_settings.CASDOOR_ENDPOINT,
 )
+
+# Casdoor JWTs exceed the 4096-byte cookie limit, so the cookie holds only a session id.
+# ponytail: in-memory, lost on restart and not shared across workers; move to Redis/DB if needed.
+sessions: dict[str, str] = {}
