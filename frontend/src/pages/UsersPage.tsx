@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,6 +29,7 @@ export default function UsersPage() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
   const [busy, setBusy] = useState(false);
+  const [invited, setInvited] = useState("");
 
   const load = () =>
     fetch("/admin/users").then(async (r) => {
@@ -73,6 +75,7 @@ export default function UsersPage() {
     // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
     const detail = r.ok ? "" : (await r.json()).detail;
     setError(r.ok ? "" : typeof detail === "string" ? detail : "Invite failed");
+    setInvited(r.ok ? form.email : "");
     if (r.ok) setForm({ email: "", name: "", role: "viewer" });
     load();
   };
@@ -89,9 +92,16 @@ export default function UsersPage() {
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-(--status-exception)">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {invited && (
+        <Alert>
+          <AlertTitle>Invitation sent</AlertTitle>
+          <AlertDescription>{invited} has been invited.</AlertDescription>
+        </Alert>
       )}
 
       <section className="flex flex-col gap-3">
