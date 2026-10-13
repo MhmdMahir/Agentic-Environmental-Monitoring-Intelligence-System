@@ -1,5 +1,6 @@
 from langchain_google_genai import ChatGoogleGenerativeAI
 
+from src.chatbot.config import chatbot_settings
 from src.chatbot.tools import get_database_schema
 
 model = ChatGoogleGenerativeAI(
@@ -8,7 +9,7 @@ model = ChatGoogleGenerativeAI(
     max_tokens=None,
     timeout=None,
     max_retries=2,
+    api_key=chatbot_settings.GOOGLE_API_KEY,
 )
 
-# Reads GOOGLE_API_KEY from the environment.
 model_with_tools = model.bind_tools([get_database_schema])
