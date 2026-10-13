@@ -12,7 +12,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-type Row = { name: string; email?: string; role: string; features: string[]; suspended: boolean };
+type Row = {
+  name: string;
+  email?: string;
+  role: string;
+  features: string[];
+  suspended: boolean;
+  isAdmin: boolean;
+};
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -48,7 +55,9 @@ export default function UsersPage() {
   const load = () =>
     fetch("/admin/users").then(async (r) => {
       if (!r.ok)
-        return setError(r.status === 403 ? "Org admins only" : "Failed to load");
+        return setError(
+          r.status === 403 ? "Org admins only" : "Failed to load",
+        );
       const d = await r.json();
       setFeatures(d.features);
       setRoles(d.roles);
@@ -89,7 +98,10 @@ export default function UsersPage() {
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await fetch("/admin/users", json("POST", { ...form, features: [] }));
+    const r = await fetch(
+      "/admin/users",
+      json("POST", { ...form, features: [] }),
+    );
     // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
     const detail = r.ok ? "" : (await r.json()).detail;
     setError(r.ok ? "" : typeof detail === "string" ? detail : "Invite failed");
@@ -199,16 +211,22 @@ export default function UsersPage() {
                     </div>
                   </TableCell>
                   <TableCell className="px-0 py-4">
-                    <select
-                      className={selectClassName}
-                      disabled={busy}
-                      value={row.role}
-                      onChange={(e) => put(row, "role", { role: e.target.value })}
-                    >
-                      {roles.map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
+                    {row.isAdmin ? (
+                      <span className="text-sm font-medium">Admin</span>
+                    ) : (
+                      <select
+                        className={selectClassName}
+                        disabled={busy}
+                        value={row.role}
+                        onChange={(e) =>
+                          put(row, "role", { role: e.target.value })
+                        }
+                      >
+                        {roles.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    )}
                   </TableCell>
                   {features.map((f) => (
                     <TableCell key={f} className="px-0 py-4">
