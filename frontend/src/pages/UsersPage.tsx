@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
@@ -37,7 +38,6 @@ export default function UsersPage() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
   const [busy, setBusy] = useState(false);
-  const [invited, setInvited] = useState("");
   const [target, setTarget] = useState<Row | null>(null);
   const [typed, setTyped] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -82,7 +82,14 @@ export default function UsersPage() {
         `/admin/users/${encodeURIComponent(row.name)}/${what}`,
         json("PUT", body),
       );
-      setError(r.ok ? "" : "Update failed");
+      if (what === "suspended") {
+        const verb =
+          body && (body as { suspended: boolean }).suspended
+            ? "suspended"
+            : "reactivated";
+        if (r.ok) toast.success(`${row.name} ${verb}`);
+        else toast.error(`Couldn't update ${row.name}`);
+      } else setError(r.ok ? "" : "Update failed");
       await load();
     } finally {
       setBusy(false);
@@ -104,8 +111,11 @@ export default function UsersPage() {
     );
     // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
     const detail = r.ok ? "" : (await r.json()).detail;
-    setError(r.ok ? "" : typeof detail === "string" ? detail : "Invite failed");
-    setInvited(r.ok ? form.email : "");
+    if (r.ok)
+      toast.success("Invitation sent", {
+        description: `${form.email} has been invited.`,
+      });
+    else toast.error(typeof detail === "string" ? detail : "Invite failed");
     if (r.ok) setForm({ email: "", name: "", role: "viewer" });
     load();
   };
@@ -125,12 +135,6 @@ export default function UsersPage() {
         <Alert variant="destructive">
           <AlertTitle>Error</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {invited && (
-        <Alert>
-          <AlertTitle>Invitation sent</AlertTitle>
-          <AlertDescription>{invited} has been invited.</AlertDescription>
         </Alert>
       )}
 
