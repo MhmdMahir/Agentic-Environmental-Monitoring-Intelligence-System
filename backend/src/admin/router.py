@@ -6,7 +6,7 @@ from casdoor.user import User
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 
-from src.admin.casdoor import list_users, org_sdk, set_features, set_role
+from src.admin.casdoor import list_users, org_sdk, set_features, set_role, set_suspended
 from src.admin.deps import FEATURES, ROLES, org_admin
 from src.admin.mail import send_invite
 from src.auth.router import org_display_name
@@ -26,6 +26,10 @@ class FeaturesIn(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
+
+
+class SuspendedIn(BaseModel):
+    suspended: bool
 
 
 class InviteIn(BaseModel):
@@ -77,6 +81,19 @@ def put_role(name: str, body: RoleIn, admin: dict = Depends(org_admin)):
         raise HTTPException(404, "No such user")
     set_role(s, name, body.role)
     return {"role": body.role}
+
+
+@router.put("/users/{name}/suspended")
+def put_suspended(name: str, body: SuspendedIn, admin: dict = Depends(org_admin)):
+    check_name(name)
+    if name == admin["name"]:
+        raise HTTPException(400, "You can't suspend yourself")
+    s = org_sdk(admin["owner"])
+    user = s.get_user(name)
+    if user is None:
+        raise HTTPException(404, "No such user")
+    set_suspended(s, user, body.suspended)
+    return {"suspended": body.suspended}
 
 
 @router.post("/users", status_code=201)
