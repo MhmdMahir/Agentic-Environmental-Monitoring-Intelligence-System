@@ -122,8 +122,11 @@ export default function SensorsPage() {
     setRows([]);
     fetch(url).then(async (r) => {
       if (stale) return;
-      if (!r.ok)
-        return setError(r.status === 403 ? "Org admins only" : "Failed to load");
+      if (!r.ok) {
+        // 403 means not an admin, or no company for this org; the server's detail says which.
+        const d = (await r.json().catch(() => ({}))).detail;
+        return setError(typeof d === "string" ? d : "Failed to load");
+      }
       setError("");
       setRows(await r.json());
     });

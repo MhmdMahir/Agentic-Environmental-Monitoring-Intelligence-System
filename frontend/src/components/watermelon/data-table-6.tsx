@@ -71,16 +71,16 @@ export default function DataTable6<T>({
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border/60 bg-background">
-      <Table className="table-fixed" style={{ width: tableWidth }}>
+      <Table className="w-full table-fixed" style={{ minWidth: tableWidth }}>
         <TableHeader>
           <TableRow>
             {columns.map((c) => (
               <TableHead
                 key={c.key}
-                className="group/head relative h-11 bg-muted/20 font-medium"
+                className="group/head relative h-11 bg-muted/20 px-4 font-medium"
                 style={{ width: widthOf(c) }}
               >
-                <div className="truncate pr-4">{c.label}</div>
+                <div className="truncate pr-4 capitalize">{c.label}</div>
                 <button
                   type="button"
                   onDoubleClick={() =>
@@ -109,7 +109,7 @@ export default function DataTable6<T>({
           {rows.map((row) => (
             <TableRow key={rowKey(row)} className="hover:bg-muted/10">
               {columns.map((c) => (
-                <TableCell key={c.key} className="py-3">
+                <TableCell key={c.key} className="px-4 py-3">
                   {c.cell(row)}
                 </TableCell>
               ))}
