@@ -70,20 +70,6 @@ services:
     volumes:
       - ./mlflow-data:/mlflow
 
-  # Chroma vector DB for the RAG documents. API: http://localhost:8001
-  # Host port 8001 because Casdoor already uses 8000.
-  chroma:
-    image: chromadb/chroma:latest
-    container_name: chroma
-    restart: unless-stopped
-    ports:
-      - "8001:8000"
-    environment:
-      IS_PERSISTENT: "TRUE"
-      PERSIST_DIRECTORY: /data
-    volumes:
-      - ./chroma-data:/data
-
   # RustFS S3-compatible object storage for uploaded documents.
   # S3 API: http://localhost:9000, console: http://localhost:9001 (dev creds below)
   rustfs:

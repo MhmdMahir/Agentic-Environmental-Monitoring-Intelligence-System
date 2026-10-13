@@ -1,7 +1,6 @@
 conf/app.conf
 db-data
 mlflow-data
-chroma-data
 rustfs-data
 logs
 .env
