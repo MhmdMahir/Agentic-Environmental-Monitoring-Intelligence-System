@@ -39,7 +39,7 @@ function App() {
             )
           }
         />
-        <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/" replace />} />
+        <Route path="/dashboard/*" element={user ? <DashboardPage /> : <Navigate to="/" replace />} />
         <Route
           path="/account"
           element={
