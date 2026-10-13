@@ -432,7 +432,7 @@ function DashboardContent() {
 
 
 const blankRoutes = new Set([
-  "/exception",
+  "/sensors",
   "/transactions",
   "/controls",
   "/audit-runs",
