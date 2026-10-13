@@ -31,6 +31,11 @@ def test_require_feature_403_without_role():
     assert e.value.status_code == 403
 
 
+def test_require_feature_passes_admin_without_role():
+    u = {"isAdmin": True, "roles": []}
+    assert require_feature("alerts")(u) is u
+
+
 def role(name, users=()):
     return NS(name=name, users=list(users), owner="acme")
 

@@ -28,7 +28,7 @@ def operator(user: dict = Depends(current_user)) -> dict:
 
 def require_feature(name: str):
     def dep(user: dict = Depends(current_user)) -> dict:
-        if PREFIX + name not in role_names(user):
+        if not user.get("isAdmin") and PREFIX + name not in role_names(user):
             raise HTTPException(403, f"Missing feature_ {name}")
         return user
 
