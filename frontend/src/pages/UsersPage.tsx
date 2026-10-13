@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-type Row = { name: string; email?: string; role: string; features: string[] };
+type Row = { name: string; email?: string; role: string; features: string[]; suspended: boolean };
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -47,7 +47,11 @@ export default function UsersPage() {
 
   // One PUT at a time: each PUT replaces the whole feature list, so a click sent before the
   // previous PUT's reload finishes would overwrite that earlier change.
-  const put = async (row: Row, what: "features" | "role", body: unknown) => {
+  const put = async (
+    row: Row,
+    what: "features" | "role" | "suspended",
+    body: unknown,
+  ) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -155,6 +159,9 @@ export default function UsersPage() {
                     {f}
                   </TableHead>
                 ))}
+                <TableHead className="h-12.5 bg-zinc-50 px-4 text-right text-base tracking-tight dark:bg-card">
+                  Account
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -164,6 +171,11 @@ export default function UsersPage() {
                     <div className="flex flex-col gap-1">
                       <span className="text-base font-medium tracking-tight">
                         {row.name}
+                        {row.suspended && (
+                          <span className="ml-2 rounded bg-muted px-2 py-0.5 text-xs font-normal text-(--status-exception)">
+                            Suspended
+                          </span>
+                        )}
                       </span>
                       {row.email && (
                         <span className="text-xs text-muted-foreground">
@@ -194,6 +206,18 @@ export default function UsersPage() {
                       />
                     </TableCell>
                   ))}
+                  <TableCell className="px-4 py-4 text-right">
+                    <Button
+                      variant="outline"
+                      className="h-8.5 px-3.5 shadow-xs"
+                      disabled={busy}
+                      onClick={() =>
+                        put(row, "suspended", { suspended: !row.suspended })
+                      }
+                    >
+                      {row.suspended ? "Reactivate" : "Suspend"}
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

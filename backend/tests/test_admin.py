@@ -66,17 +66,17 @@ def test_set_features_creates_missing_role():
 
 def test_list_users_maps_roles_to_features():
     s = MagicMock()
-    s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com"), NS(owner="acme", name="amy", email="a@x.com")]
+    s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com", isForbidden=True), NS(owner="acme", name="amy", email="a@x.com", isForbidden=False)]
     s.get_roles.return_value = [role("feature_alerts", ["acme/bob"]), role("other", ["acme/amy"])]
     assert casdoor.list_users(s) == [
-        {"name": "bob", "email": "b@x.com", "role": "viewer", "features": ["alerts"]},
-        {"name": "amy", "email": "a@x.com", "role": "viewer", "features": []},
+        {"name": "bob", "email": "b@x.com", "role": "viewer", "features": ["alerts"], "suspended": True},
+        {"name": "amy", "email": "a@x.com", "role": "viewer", "features": [], "suspended": False},
     ]
 
 
 def test_list_users_reads_role():
     s = MagicMock()
-    s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com")]
+    s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com", isForbidden=False)]
     s.get_roles.return_value = [role("role_operator", ["acme/bob"])]
     assert casdoor.list_users(s)[0]["role"] == "operator"
 
@@ -310,3 +310,25 @@ def test_role_names_have_no_casdoor_forbidden_chars():
 
     for name in [PREFIX + f for f in FEATURES] + [ROLE_PREFIX + r for r in ROLES]:
         assert not set(name) & set('/?:#&%=+;'), name
+
+
+def test_put_suspended_ok(fake):
+    user = NS(owner="acme", name="bob", isForbidden=False)
+    fake.get_user.return_value = user
+    r = client.put("/admin/users/bob/suspended", json={"suspended": True})
+    assert r.status_code == 200
+    assert user.isForbidden is True
+    fake.update_user.assert_called_once_with(user)
+
+
+def test_put_suspended_self_400_no_writes(fake):
+    r = client.put("/admin/users/root/suspended", json={"suspended": True})
+    assert r.status_code == 400
+    fake.update_user.assert_not_called()
+
+
+def test_put_suspended_other_org_user_404_no_writes(fake):
+    fake.get_user.return_value = None
+    r = client.put("/admin/users/ghost/suspended", json={"suspended": True})
+    assert r.status_code == 404
+    fake.update_user.assert_not_called()

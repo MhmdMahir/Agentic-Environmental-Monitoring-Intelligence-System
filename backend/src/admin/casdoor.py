@@ -40,6 +40,12 @@ def set_role(s, username: str, wanted: str) -> None:
         s.remove_role_from_user(username, name)
 
 
+def set_suspended(s, user, suspended: bool) -> None:
+    # Casdoor refuses new logins for isForbidden users; an already-issued token lives until it expires.
+    user.isForbidden = suspended
+    s.update_user(user)
+
+
 def list_users(s) -> list[dict]:
     all_roles = s.get_roles()
     features = [r for r in all_roles if r.name.startswith(PREFIX)]
@@ -54,6 +60,7 @@ def list_users(s) -> list[dict]:
             "email": u.email,
             "role": next((r.name[len(ROLE_PREFIX):] for r in mine(roles, u)), ROLES[0]),
             "features": sorted(r.name[len(PREFIX):] for r in mine(features, u)),
+            "suspended": bool(u.isForbidden),
         }
         for u in s.get_users()
     ]
