@@ -61,6 +61,7 @@ def list_users(s) -> list[dict]:
             "role": next((r.name[len(ROLE_PREFIX):] for r in mine(roles, u)), ROLES[0]),
             "features": sorted(r.name[len(PREFIX):] for r in mine(features, u)),
             "suspended": bool(u.isForbidden),
+            "isAdmin": bool(u.isAdmin),
         }
         for u in s.get_users()
     ]
