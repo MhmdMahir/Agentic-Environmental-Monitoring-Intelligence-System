@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
+import { Database } from "lucide-react";
 import {
   CheckCircleIcon,
   ClockIcon,
@@ -13,7 +14,6 @@ import {
   StatusWarningIcon,
   UserIcon,
   UsersIcon,
-  WarningIcon,
 } from "./components/tallie/icons";
 
 export type NavIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -39,7 +39,7 @@ export const navigationGroups: NavigationGroup[] = [
       {
         name: "Sensors",
         href: "/sensors",
-        icon: WarningIcon,
+        icon: Database,
       },
       { name: "Users & Access", href: "/users", icon: UserIcon },
     ],
