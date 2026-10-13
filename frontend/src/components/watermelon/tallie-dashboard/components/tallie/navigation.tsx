@@ -1,8 +1,8 @@
+import { useLocation, useNavigate } from "react-router";
 import {
   createContext,
   useContext,
   useMemo,
-  useState,
   type AnchorHTMLAttributes,
   type MouseEvent,
   type ReactNode,
@@ -13,6 +13,8 @@ type DashboardNavigation = {
   navigate: (pathname: string) => void;
 };
 
+const toUrl = (path: string) => (path === "/" ? "/dashboard" : `/dashboard${path}`);
+
 const DashboardNavigationContext = createContext<DashboardNavigation | null>(
   null,
 );
@@ -22,10 +24,16 @@ export function DashboardNavigationProvider({
 }: {
   children: ReactNode;
 }) {
-  const [pathname, setPathname] = useState("/");
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  // Dashboard paths are relative to /dashboard ("/" = main page).
+  const pathname = location.pathname.replace(/^\/dashboard/, "") || "/";
   const value = useMemo(
-    () => ({ pathname, navigate: setPathname }),
-    [pathname],
+    () => ({
+      pathname,
+      navigate: (path: string) => routerNavigate(toUrl(path)),
+    }),
+    [pathname, routerNavigate],
   );
 
   return (
@@ -72,5 +80,5 @@ export function DashboardLink({
     navigate(href);
   }
 
-  return <a href={href} onClick={handleClick} {...props} />;
+  return <a href={toUrl(href)} onClick={handleClick} {...props} />;
 }

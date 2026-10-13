@@ -35,7 +35,7 @@ export const navigationGroups: NavigationGroup[] = [
     label: "Main",
     items: [
       { name: "Dashboard", href: "/", icon: HomeIcon },
-      { name: "Activity", href: "/activity", icon: ClockIcon },
+      { name: "Recharts Test", href: "/recharts-test", icon: ClockIcon },
       {
         name: "Exception",
         href: "/exception",
