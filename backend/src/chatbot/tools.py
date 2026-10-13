@@ -33,7 +33,7 @@ def get_database_schema() -> str:
 
 @tool
 def get_my_profile(runtime: ToolRuntime[ChatContext]) -> dict:
-    """Return the profile (name, display name, email, phone, roles) of the user currently chatting."""
+    """Return the profile (name, display name, email, roles) of the user currently chatting."""
     # No arguments on purpose: the model can't ask for anyone else's profile.
     ctx = runtime.context
     s = org_sdk(ctx.owner)
@@ -43,6 +43,5 @@ def get_my_profile(runtime: ToolRuntime[ChatContext]) -> dict:
         "name": u.name,
         "displayName": u.displayName,
         "email": u.email,
-        "phone": u.phone,
         "roles": [r.name for r in s.get_user_roles(ctx.name)],
     }
