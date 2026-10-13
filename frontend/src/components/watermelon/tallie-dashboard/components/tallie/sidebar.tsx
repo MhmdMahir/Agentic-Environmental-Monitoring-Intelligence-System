@@ -155,6 +155,7 @@ function DarkModeItem() {
 }
 
 function ProfileItem() {
+  const { navigate } = useDashboardNavigation();
   return (
     <SidebarMenuItem>
       <DropdownMenu>
@@ -180,7 +181,7 @@ function ProfileItem() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate("/account")}>
               <LucideUserIcon />
               Account
             </DropdownMenuItem>

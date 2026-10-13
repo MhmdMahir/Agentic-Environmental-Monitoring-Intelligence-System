@@ -28,9 +28,11 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { useDashboardNavigation } from "./navigation";
 import { currentUser, notifications } from "../../data";
 
 export function DashboardTopbar() {
+  const { navigate } = useDashboardNavigation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -218,7 +220,7 @@ export function DashboardTopbar() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate("/account")}>
                     <LucideUserIcon />
                     Account
                   </DropdownMenuItem>

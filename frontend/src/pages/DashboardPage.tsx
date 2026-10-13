@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import RechartsTestPage from "./RechartsTestPage";
 import UsersPage from "./UsersPage";
+import AccountPage from "./AccountPage";
 import DashboardLayout from "@/components/watermelon/tallie-dashboard/dashboard-layout";
 import {
   DashboardNavigationProvider,
@@ -449,6 +450,8 @@ function DashboardRoute() {
       <RechartsTestPage />
     ) : pathname === "/users" ? (
       <UsersPage />
+    ) : pathname === "/account" ? (
+      <AccountPage />
     ) : blankRoutes.has(pathname) ? null : (
       <DashboardContent />
     );
