@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -210,7 +211,7 @@ export default function UsersPage() {
                     <Button
                       variant="outline"
                       className="h-8.5 px-3.5 shadow-xs"
-                      disabled={busy}
+                      disabled={busy || row.name === currentUser.name}
                       onClick={() =>
                         put(row, "suspended", { suspended: !row.suspended })
                       }
