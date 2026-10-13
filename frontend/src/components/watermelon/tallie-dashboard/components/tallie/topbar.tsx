@@ -35,7 +35,7 @@ import { currentUser, notifications } from "../../data";
 export function DashboardTopbar({
   onToggleChat,
 }: {
-  onToggleChat: () => void;
+  onToggleChat?: () => void; // omitted when the user has no chatbot permission
 }) {
   const { navigate } = useDashboardNavigation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -150,16 +150,18 @@ export function DashboardTopbar({
               <SearchIcon className="size-4" />
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-lg"
-              className="hidden size-8.5 rounded-lg md:inline-flex"
-              aria-label="Toggle chat"
-              onClick={onToggleChat}
-            >
-              <MessageSquareIcon className="size-4" />
-            </Button>
+            {onToggleChat && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                className="hidden size-8.5 rounded-lg md:inline-flex"
+                aria-label="Toggle chat"
+                onClick={onToggleChat}
+              >
+                <MessageSquareIcon className="size-4" />
+              </Button>
+            )}
 
             <DropdownMenu>
               <DropdownMenuTrigger

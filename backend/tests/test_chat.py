@@ -17,7 +17,7 @@ class FakeAgent:
 
 @pytest.fixture(autouse=True)
 def logged_in():
-    app.dependency_overrides[current_user] = lambda: {"owner": "org", "name": "u"}
+    app.dependency_overrides[current_user] = lambda: {"owner": "org", "name": "u", "isAdmin": True}
     yield
     app.dependency_overrides.clear()
 
@@ -62,6 +62,24 @@ def test_schema_tool(monkeypatch):
 
     monkeypatch.setattr(tools, "get_pool", lambda: type("P", (), {"connection": lambda self: Conn()})())
     assert "sensor_id integer NOT NULL" in tools.get_database_schema.invoke({})
+
+
+@pytest.mark.parametrize("path", ["/chat", "/chat/stream"])
+def test_chat_forbidden_without_operator_role(path):
+    app.dependency_overrides[current_user] = lambda: {"owner": "org", "name": "u", "roles": ["role_viewer"]}
+    assert client.post(path, json={"message": "hi"}).status_code == 403
+
+
+def test_chat_allows_viewer_with_chatbot_feature(monkeypatch):
+    monkeypatch.setattr(chat_router, "_agent", lambda: FakeAgent())
+    app.dependency_overrides[current_user] = lambda: {"owner": "org", "name": "u", "roles": ["role_viewer", "feature_chatbot"]}
+    assert client.post("/chat", json={"message": "hi"}).status_code == 200
+
+
+def test_chat_allows_operator_role(monkeypatch):
+    monkeypatch.setattr(chat_router, "_agent", lambda: FakeAgent())
+    app.dependency_overrides[current_user] = lambda: {"owner": "org", "name": "u", "roles": ["role_operator"]}
+    assert client.post("/chat", json={"message": "hi"}).status_code == 200
 
 
 def test_chat_requires_login():

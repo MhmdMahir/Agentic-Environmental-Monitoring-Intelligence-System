@@ -5,7 +5,7 @@ import HeroPage from './pages/HeroPage'
 import DashboardPage from './pages/DashboardPage'
 import { currentUser } from './components/watermelon/tallie-dashboard/data'
 
-type User = { name: string; email?: string; org: string; isAdmin: boolean }
+type User = { name: string; email?: string; org: string; isAdmin: boolean; permissions: string[] }
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -16,7 +16,7 @@ function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((u) => {
         // ponytail: mutates the dashboard's mock user; swap for a context/prop if more fields are needed
-        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org })
+        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org, permissions: u.permissions })
         setUser(u)
       })
       .finally(() => setLoading(false))
