@@ -11,6 +11,7 @@ import sys
 import requests
 
 from evals.dataset import DATASET
+from evals.retry import with_retry
 from evals.variants import VARIANTS
 
 MLFLOW_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5001")
@@ -20,6 +21,20 @@ def missing_config(env: dict, server_up: bool) -> list[str]:
     problems = [f"{k} is not set" for k in ("GOOGLE_API_KEY", "EVAL_OWNER", "EVAL_USER") if not env.get(k)]
     if not server_up:
         problems.append(f"MLflow server not reachable at {MLFLOW_URI} (run: docker compose up -d mlflow)")
+    return problems
+
+
+def failures(df, scorer_names: list[str]) -> list[str]:
+    """What went wrong in an evaluation's result table (MLflow marks such a run FINISHED anyway)."""
+    problems = []
+    errored = int((df["state"] != "OK").sum())
+    if errored:
+        problems.append(f"{errored} of {len(df)} questions errored (look for ERROR traces in the MLflow UI)")
+    for name in scorer_names:
+        column = f"{name}/value"
+        empty = int(df[column].isna().sum()) if column in df else len(df)
+        if empty:
+            problems.append(f"scorer '{name}' returned no value on {empty} of {len(df)} rows")
     return problems
 
 
@@ -34,6 +49,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--variant", required=True, choices=sorted(VARIANTS))
     parser.add_argument("--limit", type=int, help="only run the first N questions")
+    parser.add_argument("--no-judge", action="store_true", help="skip the Gemini judges: only tool, token and tool-call scores")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be 1 or more")
@@ -47,7 +63,7 @@ def main() -> None:
     os.environ["GEMINI_API_KEY"] = chatbot_settings.GOOGLE_API_KEY  # the MLflow "gemini:/" judge reads this
 
     import mlflow
-    from evals.scorers import SCORERS
+    from evals.scorers import COST_SCORERS, SCORERS
     from src.chatbot.model import build_agent, make_model
     from src.chatbot.tools import ChatContext
 
@@ -58,7 +74,8 @@ def main() -> None:
 
     def predict(question: str) -> str:
         # No checkpointer, so every question starts with an empty history.
-        return agent.invoke({"messages": [("user", question)]}, context=ctx)["messages"][-1].text
+        reply = with_retry(lambda: agent.invoke({"messages": [("user", question)]}, context=ctx))
+        return reply["messages"][-1].text
 
     mlflow.set_tracking_uri(MLFLOW_URI)
     mlflow.set_experiment("chatbot-eval")
@@ -73,7 +90,14 @@ def main() -> None:
                 "system_prompt": variant["system_prompt"] or "(none)",
             }
         )
-        mlflow.genai.evaluate(data=DATASET[: args.limit], predict_fn=predict, scorers=SCORERS)
+        scorers = COST_SCORERS if args.no_judge else SCORERS
+        mlflow.set_tag("judged", "no" if args.no_judge else "yes")
+        result = mlflow.genai.evaluate(data=DATASET[: args.limit], predict_fn=predict, scorers=scorers)
+        problems = failures(result.result_df, [s.name for s in scorers])
+        if problems:
+            mlflow.set_tag("invalid", "; ".join(problems))  # so the run is recognisable as garbage in the UI
+    if problems:
+        sys.exit("Run finished but is NOT valid, do not compare it:\n- " + "\n- ".join(problems))
     print(f"Done. Compare runs at {MLFLOW_URI}")
 
 
