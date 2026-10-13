@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
@@ -31,6 +31,19 @@ export default function UsersPage() {
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
   const [busy, setBusy] = useState(false);
   const [invited, setInvited] = useState("");
+  const [target, setTarget] = useState<Row | null>(null);
+  const [typed, setTyped] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const closeConfirm = () => {
+    setTarget(null);
+    setTyped("");
+  };
+
+  useEffect(() => {
+    if (target) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [target]);
 
   const load = () =>
     fetch("/admin/users").then(async (r) => {
@@ -213,7 +226,9 @@ export default function UsersPage() {
                       className="h-8.5 px-3.5 shadow-xs"
                       disabled={busy || row.name === currentUser.name}
                       onClick={() =>
-                        put(row, "suspended", { suspended: !row.suspended })
+                        row.suspended
+                          ? put(row, "suspended", { suspended: false })
+                          : setTarget(row)
                       }
                     >
                       {row.suspended ? "Reactivate" : "Suspend"}
@@ -228,6 +243,49 @@ export default function UsersPage() {
           Changes apply at the member's next login.
         </p>
       </section>
+
+      <dialog
+        ref={dialogRef}
+        onClose={closeConfirm}
+        className="m-auto w-full max-w-md rounded-xl border bg-card p-6 text-card-foreground backdrop:bg-black/50"
+      >
+        <form
+          method="dialog"
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (target) put(target, "suspended", { suspended: true });
+            closeConfirm();
+          }}
+        >
+          <h2 className="text-lg font-medium">Suspend {target?.name}?</h2>
+          <p className="text-sm text-muted-foreground">
+            They won't be able to log in until reactivated. Type{" "}
+            <span className="font-mono font-medium text-foreground">
+              {target?.name}
+            </span>{" "}
+            to confirm.
+          </p>
+          <Input
+            autoFocus
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={target?.name}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={closeConfirm}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={typed !== target?.name}
+            >
+              Suspend
+            </Button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }
