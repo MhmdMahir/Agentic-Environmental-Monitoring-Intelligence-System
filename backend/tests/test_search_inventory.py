@@ -184,8 +184,13 @@ def test_no_company_for_login():
     assert search("t-search-none", "temp") == "No company for this org"
 
 
-def test_blank_query_is_rejected():
-    assert search(A, "   ") == "Query is empty"
+def test_blank_query_lists_all_active_inventory_of_this_company_only():
+    # "List everything" has no keyword; the model used to guess "a", "e", "i" to get it.
+    result = search(A, "   ")
+    assert [loc["location_name"] for loc in result] == ["Hall A", "Warehouse"]  # no inactive "Old Wing"
+    assert [d["device_name"] for d in result[0]["devices"]] == ["D1"]  # no inactive D2
+    assert [s["sensor_name"] for s in result[0]["devices"][0]["sensors"]] == ["Temp 1", "Hum 1"]
+    assert "Temp B" not in str(result)  # other company's sensor
 
 
 def test_tool_is_registered_on_agent(monkeypatch):

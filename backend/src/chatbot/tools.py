@@ -84,11 +84,11 @@ def search_inventory(query: str, runtime: ToolRuntime[ChatContext]) -> list[dict
     """Search this company's active locations, devices and sensors.
 
     Matches the query, case-insensitively, against names, addresses, serial numbers, types and units.
+    Leave the query empty to list everything (for "list all" and "how many" questions).
     Returns a tree of locations, each with its devices and their sensors. Inactive items are left out.
+    An empty list means nothing matches: say so, do not retry with broader or guessed terms.
     """
-    q = query.strip().lower()
-    if not q:
-        return "Query is empty"
+    q = query.strip().lower()  # "" matches every row in _hit, so a blank query lists everything
     with get_pool().connection() as conn:
         company = conn.execute(
             "SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": runtime.context.owner}
