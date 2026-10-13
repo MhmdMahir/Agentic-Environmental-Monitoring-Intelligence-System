@@ -71,3 +71,6 @@ yarl==1.23.0
 iniconfig==2.3.1
 pluggy==1.6.0
 pytest==9.1.1
+langchain-core==1.6.10
+psycopg==3.3.6
+psycopg-binary==3.3.6
