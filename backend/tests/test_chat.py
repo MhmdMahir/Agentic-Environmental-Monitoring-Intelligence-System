@@ -9,18 +9,10 @@ from src.main import app
 client = TestClient(app)
 
 
-class FakeModel:
-    """Asks for the schema tool once, then answers."""
-
-    def __init__(self):
-        self.calls = 0
-
-    def invoke(self, messages):
-        self.calls += 1
-        if self.calls == 1:
-            return AIMessage("", tool_calls=[{"name": "get_database_schema", "args": {}, "id": "1"}])
-        assert messages[-1].name == "get_database_schema"  # tool result was fed back
-        return AIMessage("There are tables.")
+class FakeAgent:
+    def invoke(self, input, config):
+        self.seen = (input, config)
+        return {"messages": [AIMessage("There are tables.")]}
 
 
 @pytest.fixture(autouse=True)
@@ -30,16 +22,22 @@ def logged_in():
     app.dependency_overrides.clear()
 
 
-def test_chat_runs_tool_loop(monkeypatch):
-    monkeypatch.setattr(chat_router, "_model", FakeModel)
+def test_chat_uses_per_user_thread(monkeypatch):
+    agent = FakeAgent()
+    monkeypatch.setattr(chat_router, "_agent", lambda: agent)
+    r = client.post("/chat", json={"message": "what tables?"})
+    assert r.json() == {"reply": "There are tables."}
+    assert agent.seen[1] == {"configurable": {"thread_id": "None/u"}}
+
+
+def test_schema_tool(monkeypatch):
     class Conn:  # stands in for Postgres so the test needs no database
         def __enter__(self): return self
         def __exit__(self, *a): pass
         def execute(self, q): return type("R", (), {"fetchall": lambda self: [("sensor", "sensor_id", "integer", "NO")]})()
 
     monkeypatch.setattr(tools.psycopg, "connect", lambda url: Conn())
-    r = client.post("/chat", json={"message": "what tables?"})
-    assert r.json() == {"reply": "There are tables."}
+    assert "sensor_id integer NOT NULL" in tools.get_database_schema.invoke({})
 
 
 def test_chat_requires_login():
