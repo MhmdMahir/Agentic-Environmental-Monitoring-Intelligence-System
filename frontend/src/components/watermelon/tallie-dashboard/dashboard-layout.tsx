@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ChatSidebar } from "./components/tallie/chat-sidebar";
 import { DashboardSidebar } from "./components/tallie/sidebar";
 import { DashboardTopbar } from "./components/tallie/topbar";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -10,6 +11,8 @@ type DashboardLayoutProps = {
 };
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
+  const [chatOpen, setChatOpen] = useState(false);
+
   return (
     <SidebarProvider
       defaultOpen
@@ -23,10 +26,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     >
       <DashboardSidebar />
 
-      <main className="flex flex-1 flex-col overflow-hidden">
-        <DashboardTopbar />
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <DashboardTopbar onToggleChat={() => setChatOpen((o) => !o)} />
         <div className="flex-1 overflow-y-auto">{children}</div>
       </main>
+      <ChatSidebar open={chatOpen} onClose={() => setChatOpen(false)} />
       <Toaster />
     </SidebarProvider>
   );
