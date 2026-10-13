@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { DashboardSidebar } from "./components/tallie/sidebar";
 import { DashboardTopbar } from "./components/tallie/topbar";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
 import "./dashboard.css";
 
 type DashboardLayoutProps = {
@@ -26,6 +27,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         <DashboardTopbar />
         <div className="flex-1 overflow-y-auto">{children}</div>
       </main>
+      <Toaster />
     </SidebarProvider>
   );
 }
