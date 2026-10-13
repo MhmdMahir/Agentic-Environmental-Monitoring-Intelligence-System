@@ -16,8 +16,8 @@ services:
   # but you can use the name of your choice.
   # Note: This may change the commands you are going to use a little bit.
   database:
-    # Official Postgres image from DockerHub. Pinned to 17: 18+ stores data outside /var/lib/postgresql/data
-    image: "postgres:17"
+    # Postgres image with the pgvector extension. Pinned to 17: 18+ stores data outside /var/lib/postgresql/data
+    image: "pgvector/pgvector:pg17"
 
     # By default, a Postgres database is running on the 5432 port.
     # If we want to access the database from our computer (outside the container),
