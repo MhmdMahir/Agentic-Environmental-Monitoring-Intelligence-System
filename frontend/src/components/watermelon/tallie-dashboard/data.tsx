@@ -3,7 +3,6 @@ import {
   CheckCircleIcon,
   ClockIcon,
   FadersHorizontalIcon,
-  FileIcon,
   FolderIcon,
   GearIcon,
   HomeIcon,
@@ -12,6 +11,7 @@ import {
   ShieldCheckIcon,
   SpinnerGapIcon,
   StatusWarningIcon,
+  UserIcon,
   UsersIcon,
   WarningIcon,
 } from "./components/tallie/icons";
@@ -40,9 +40,8 @@ export const navigationGroups: NavigationGroup[] = [
         name: "Exception",
         href: "/exception",
         icon: WarningIcon,
-        badge: "3,154",
       },
-      { name: "Transactions", href: "/transactions", icon: FileIcon },
+      { name: "Users & Access", href: "/users", icon: UserIcon },
     ],
   },
   {
