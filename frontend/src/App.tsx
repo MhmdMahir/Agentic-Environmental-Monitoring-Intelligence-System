@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import heroImg from './assets/hero.png'
 import Admin from './Admin'
 import ResetPassword from './ResetPassword'
+import HeroPage from './pages/HeroPage'
 
 type User = { name: string; email?: string; org: string; isAdmin: boolean }
 
@@ -29,11 +29,7 @@ function App() {
             user ? (
               <Navigate to="/dashboard" replace />
             ) : (
-              <>
-                <img src={heroImg} alt="" width={200} />
-                <h1>Armstrong Environment Monitor</h1>
-                <a href="/auth/login">Log in</a>
-              </>
+              <HeroPage />
             )
           }
         />
