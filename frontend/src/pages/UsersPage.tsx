@@ -232,8 +232,8 @@ export default function UsersPage() {
                     <TableCell key={f} className="px-0 py-4">
                       <input
                         type="checkbox"
-                        disabled={busy}
-                        checked={row.features.includes(f)}
+                        disabled={busy || row.isAdmin}
+                        checked={row.isAdmin || row.features.includes(f)}
                         onChange={() => toggle(row, f)}
                       />
                     </TableCell>
