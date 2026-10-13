@@ -1,6 +1,7 @@
 conf/app.conf
 db-data
 mlflow-data
+chroma-data
 logs
 .env
 .venv/
