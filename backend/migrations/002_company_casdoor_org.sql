@@ -1,0 +1,5 @@
+BEGIN;
+
+ALTER TABLE company ADD COLUMN casdoor_org TEXT UNIQUE;
+
+COMMIT;
