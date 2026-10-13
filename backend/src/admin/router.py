@@ -96,6 +96,21 @@ def put_suspended(name: str, body: SuspendedIn, admin: dict = Depends(org_admin)
     return {"suspended": body.suspended}
 
 
+@router.delete("/users/{name}")
+def delete_user(name: str, admin: dict = Depends(org_admin)):
+    check_name(name)
+    if name == admin["name"]:
+        raise HTTPException(400, "You can't delete yourself")
+    s = org_sdk(admin["owner"])
+    user = s.get_user(name)
+    if user is None:
+        raise HTTPException(404, "No such user")
+    if not user.isForbidden:
+        raise HTTPException(409, "Suspend the user before deleting")
+    s.delete_user(user)
+    return {"deleted": name}
+
+
 @router.post("/users", status_code=201)
 def invite(body: InviteIn, admin: dict = Depends(org_admin)):
     check_name(body.name)

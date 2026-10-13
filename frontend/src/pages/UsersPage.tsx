@@ -39,6 +39,7 @@ export default function UsersPage() {
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<Row | null>(null);
+  const [action, setAction] = useState<"suspend" | "delete">("suspend");
   const [typed, setTyped] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -94,6 +95,25 @@ export default function UsersPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const remove = async (row: Row) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/admin/users/${encodeURIComponent(row.name)}`, {
+        method: "DELETE",
+      });
+      if (r.ok) toast.success(`${row.name} deleted`);
+      else toast.error(`Couldn't delete ${row.name}`);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = (row: Row, a: "suspend" | "delete") => {
+    setAction(a);
+    setTarget(row);
   };
 
   const toggle = (row: Row, f: string) =>
@@ -242,19 +262,31 @@ export default function UsersPage() {
                       />
                     </TableCell>
                   ))}
-                  <TableCell className="px-4 py-4 text-right">
-                    <Button
-                      variant="outline"
-                      className="h-8.5 px-3.5 shadow-xs"
-                      disabled={busy || row.name === currentUser.name}
-                      onClick={() =>
-                        row.suspended
-                          ? put(row, "suspended", { suspended: false })
-                          : setTarget(row)
-                      }
-                    >
-                      {row.suspended ? "Reactivate" : "Suspend"}
-                    </Button>
+                  <TableCell className="px-4 py-4">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-8.5 px-3.5 shadow-xs"
+                        disabled={busy || row.name === currentUser.name}
+                        onClick={() =>
+                          row.suspended
+                            ? put(row, "suspended", { suspended: false })
+                            : confirm(row, "suspend")
+                        }
+                      >
+                        {row.suspended ? "Reactivate" : "Suspend"}
+                      </Button>
+                      {row.suspended && (
+                        <Button
+                          variant="destructive"
+                          className="h-8.5 px-3.5"
+                          disabled={busy}
+                          onClick={() => confirm(row, "delete")}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -276,13 +308,21 @@ export default function UsersPage() {
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (target) put(target, "suspended", { suspended: true });
+            if (target)
+              action === "delete"
+                ? remove(target)
+                : put(target, "suspended", { suspended: true });
             closeConfirm();
           }}
         >
-          <h2 className="text-lg font-medium">Suspend {target?.name}?</h2>
+          <h2 className="text-lg font-medium">
+            {action === "delete" ? "Delete" : "Suspend"} {target?.name}?
+          </h2>
           <p className="text-sm text-muted-foreground">
-            They won't be able to log in until reactivated. Type{" "}
+            {action === "delete"
+              ? "This permanently deletes the account and can't be undone."
+              : "They won't be able to log in until reactivated."}{" "}
+            Type{" "}
             <span className="font-mono font-medium text-foreground">
               {target?.name}
             </span>{" "}
@@ -303,7 +343,7 @@ export default function UsersPage() {
               variant="destructive"
               disabled={typed !== target?.name}
             >
-              Suspend
+              {action === "delete" ? "Delete" : "Suspend"}
             </Button>
           </div>
         </form>

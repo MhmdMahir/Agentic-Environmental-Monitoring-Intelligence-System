@@ -337,3 +337,27 @@ def test_put_suspended_other_org_user_404_no_writes(fake):
     r = client.put("/admin/users/ghost/suspended", json={"suspended": True, "isAdmin": True})
     assert r.status_code == 404
     fake.update_user.assert_not_called()
+
+
+def test_delete_suspended_user_ok(fake):
+    user = NS(owner="acme", name="bob", isForbidden=True)
+    fake.get_user.return_value = user
+    assert client.delete("/admin/users/bob").status_code == 200
+    fake.delete_user.assert_called_once_with(user)
+
+
+def test_delete_active_user_409_no_writes(fake):
+    fake.get_user.return_value = NS(owner="acme", name="bob", isForbidden=False)
+    assert client.delete("/admin/users/bob").status_code == 409
+    fake.delete_user.assert_not_called()
+
+
+def test_delete_self_400_no_writes(fake):
+    assert client.delete("/admin/users/root").status_code == 400
+    fake.delete_user.assert_not_called()
+
+
+def test_delete_other_org_user_404_no_writes(fake):
+    fake.get_user.return_value = None
+    assert client.delete("/admin/users/ghost").status_code == 404
+    fake.delete_user.assert_not_called()
