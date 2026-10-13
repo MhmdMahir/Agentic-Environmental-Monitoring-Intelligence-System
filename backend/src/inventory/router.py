@@ -3,11 +3,10 @@ from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
-from psycopg.rows import dict_row
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from src.admin.deps import org_admin
-from src.chatbot.config import chatbot_settings
+from src.db import get_pool
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -21,7 +20,7 @@ SEN = f"device_id IN (SELECT device_id FROM device WHERE {DEV})"
 
 
 def rows(sql: str, params: dict) -> list[dict]:
-    with psycopg.connect(chatbot_settings.DATABASE_URL, row_factory=dict_row) as conn:
+    with get_pool().connection() as conn:
         try:
             return conn.execute(sql, params).fetchall()
         except psycopg.errors.UniqueViolation:
