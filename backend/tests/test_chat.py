@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from src.auth.dependencies import current_user
 from src.chatbot import router as chat_router, tools
@@ -28,6 +28,28 @@ def test_chat_uses_per_user_thread(monkeypatch):
     r = client.post("/chat", json={"message": "what tables?"})
     assert r.json() == {"reply": "There are tables."}
     assert agent.seen[1] == {"configurable": {"thread_id": "org/u"}}
+
+
+class FakeStreamAgent:
+    def stream(self, input, config, context, stream_mode, version):
+        self.seen = (input, config, stream_mode, version)
+        yield {"type": "messages", "ns": (), "data": (AIMessageChunk(content="Let me check. "), {})}
+        yield {"type": "messages", "ns": (), "data": (AIMessageChunk(content="", tool_call_chunks=[{"name": "search_inventory", "args": '{"qu', "id": "c1", "index": 0}]), {})}
+        yield {"type": "messages", "ns": (), "data": (ToolMessage(content='[{"location_name": "Lab"}]', tool_call_id="c1", name="search_inventory"), {})}
+        yield {"type": "messages", "ns": (), "data": (AIMessageChunk(content="There is one lab."), {})}
+
+
+def test_chat_stream_sends_only_model_text(monkeypatch):
+    agent = FakeStreamAgent()
+    monkeypatch.setattr(chat_router, "_agent", lambda: agent)
+    r = client.post("/chat/stream", json={"message": "what labs?"})
+    assert r.text == "Let me check. There is one lab."
+    assert agent.seen == (
+        {"messages": [("user", "what labs?")]},
+        {"configurable": {"thread_id": "org/u"}},
+        "messages",
+        "v2",
+    )
 
 
 def test_schema_tool(monkeypatch):
