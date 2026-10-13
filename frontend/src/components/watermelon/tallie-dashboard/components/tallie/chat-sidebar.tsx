@@ -15,26 +15,33 @@ export function ChatSidebar({
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages]);
+  }, [messages, sending]);
 
-  const send = () => {
+  const send = async () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || sending) return;
     setMessages((m) => [...m, { role: "user", text }]);
     setDraft("");
-    // ponytail: canned reply, swap for the backend chat call when it exists
-    setTimeout(
-      () =>
-        setMessages((m) => [
-          ...m,
-          { role: "bot", text: "Chatbot isn't connected yet." },
-        ]),
-      600,
-    );
+    setSending(true);
+    let reply = "Something went wrong. Try again.";
+    try {
+      const r = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      if (r.ok) reply = (await r.json()).reply;
+      else if (r.status === 401) reply = "Please log in again.";
+    } catch {
+      // keep the generic error reply
+    }
+    setMessages((m) => [...m, { role: "bot", text: reply }]);
+    setSending(false);
   };
 
   return (
@@ -70,7 +77,7 @@ export function ChatSidebar({
             <div
               key={i}
               className={cn(
-                "max-w-[85%] rounded-lg px-3 py-2 text-sm",
+                "max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm",
                 m.role === "user"
                   ? "ml-auto bg-primary text-primary-foreground"
                   : "bg-secondary",
@@ -79,6 +86,11 @@ export function ChatSidebar({
               {m.text}
             </div>
           ))}
+          {sending && (
+            <div className="w-fit rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
+              Thinking…
+            </div>
+          )}
           <div ref={endRef} />
         </div>
 
@@ -103,7 +115,7 @@ export function ChatSidebar({
             aria-label="Chat message"
             className="min-h-9 resize-none"
           />
-          <Button type="submit" size="icon" aria-label="Send">
+          <Button type="submit" size="icon" aria-label="Send" disabled={sending}>
             <SendIcon />
           </Button>
         </form>

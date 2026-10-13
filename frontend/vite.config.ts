@@ -8,5 +8,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   // Same-origin /auth so the backend's httponly cookie works without CORS
-  server: { proxy: { '/auth': 'http://localhost:8080', '/admin': 'http://localhost:8080' } },
+  server: { proxy: { '/auth': 'http://localhost:8080', '/admin': 'http://localhost:8080', '/chat': 'http://localhost:8080' } },
 })
