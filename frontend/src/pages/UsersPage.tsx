@@ -1,0 +1,198 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type Row = { name: string; email?: string; role: string; features: string[] };
+
+const json = (method: string, body: unknown) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const selectClassName =
+  "h-8.5 rounded-lg border bg-transparent px-2 text-sm disabled:opacity-50";
+
+export default function UsersPage() {
+  const [features, setFeatures] = useState<string[]>([]);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    fetch("/admin/users").then(async (r) => {
+      if (!r.ok)
+        return setError(r.status === 403 ? "Org admins only" : "Failed to load");
+      const d = await r.json();
+      setFeatures(d.features);
+      setRoles(d.roles);
+      setRows(d.users);
+    });
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  // One PUT at a time: each PUT replaces the whole feature list, so a click sent before the
+  // previous PUT's reload finishes would overwrite that earlier change.
+  const put = async (row: Row, what: "features" | "role", body: unknown) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch(
+        `/admin/users/${encodeURIComponent(row.name)}/${what}`,
+        json("PUT", body),
+      );
+      setError(r.ok ? "" : "Update failed");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = (row: Row, f: string) =>
+    put(row, "features", {
+      features: row.features.includes(f)
+        ? row.features.filter((x) => x !== f)
+        : [...row.features, f],
+    });
+
+  const invite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const r = await fetch("/admin/users", json("POST", { ...form, features: [] }));
+    // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
+    const detail = r.ok ? "" : (await r.json()).detail;
+    setError(r.ok ? "" : typeof detail === "string" ? detail : "Invite failed");
+    if (r.ok) setForm({ email: "", name: "", role: "viewer" });
+    load();
+  };
+
+  return (
+    <div className="flex flex-col gap-10 px-4 py-6 md:px-8 md:py-10">
+      <div className="flex flex-col gap-1">
+        <h1 className="font-serif text-3xl leading-snug tracking-tight">
+          Users & Access
+        </h1>
+        <p className="text-lg text-muted-foreground">
+          Invite members and manage their roles and features
+        </p>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-sm text-(--status-exception)">
+          {error}
+        </p>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Invite</h2>
+        <form onSubmit={invite} className="flex flex-wrap items-center gap-2">
+          <Input
+            className="w-60"
+            placeholder="Email"
+            type="email"
+            required
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
+          <Input
+            className="w-48"
+            placeholder="Username"
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
+          <select
+            className={selectClassName}
+            value={form.role}
+            onChange={(e) => setForm({ ...form, role: e.target.value })}
+          >
+            {roles.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <Button type="submit">Invite</Button>
+        </form>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Members</h2>
+        <div className="overflow-hidden rounded-xl bg-zinc-50/40 dark:bg-card/40">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-12.5 bg-zinc-50 px-4 text-base tracking-tight dark:bg-card">
+                  User
+                </TableHead>
+                <TableHead className="h-12.5 bg-zinc-50 px-0 text-base tracking-tight dark:bg-card">
+                  Role
+                </TableHead>
+                {features.map((f) => (
+                  <TableHead
+                    key={f}
+                    className="h-12.5 bg-zinc-50 px-0 text-base tracking-tight dark:bg-card"
+                  >
+                    {f}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.name} className="h-18">
+                  <TableCell className="px-4 py-4">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-base font-medium tracking-tight">
+                        {row.name}
+                      </span>
+                      {row.email && (
+                        <span className="text-xs text-muted-foreground">
+                          {row.email}
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-0 py-4">
+                    <select
+                      className={selectClassName}
+                      disabled={busy}
+                      value={row.role}
+                      onChange={(e) => put(row, "role", { role: e.target.value })}
+                    >
+                      {roles.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </TableCell>
+                  {features.map((f) => (
+                    <TableCell key={f} className="px-0 py-4">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={row.features.includes(f)}
+                        onChange={() => toggle(row, f)}
+                      />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Changes apply at the member's next login.
+        </p>
+      </section>
+    </div>
+  );
+}
