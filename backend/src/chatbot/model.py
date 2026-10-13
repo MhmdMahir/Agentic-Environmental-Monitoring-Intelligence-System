@@ -7,7 +7,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from src.chatbot.config import chatbot_settings
-from src.chatbot.tools import get_database_schema
+from src.chatbot.tools import ChatContext, get_database_schema, get_my_profile
 
 
 @cache
@@ -28,4 +28,6 @@ def get_agent():
     )
     checkpointer = PostgresSaver(pool)
     checkpointer.setup()  # creates checkpoint tables on first run
-    return create_agent(model, [get_database_schema], checkpointer=checkpointer)
+    return create_agent(
+        model, [get_database_schema, get_my_profile], context_schema=ChatContext, checkpointer=checkpointer
+    )
