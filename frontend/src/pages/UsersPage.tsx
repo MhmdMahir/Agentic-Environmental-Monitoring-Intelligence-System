@@ -4,14 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
 
 type Row = {
   name: string;
@@ -140,6 +133,95 @@ export default function UsersPage() {
     load();
   };
 
+  const columns: Column<Row>[] = [
+    {
+      key: "user",
+      label: "User",
+      width: 240,
+      cell: (row) => (
+        <div className="flex flex-col gap-1">
+          <span className="truncate font-medium">
+            {row.name}
+            {row.suspended && (
+              <span className="ml-2 rounded bg-muted px-2 py-0.5 text-xs font-normal text-(--status-exception)">
+                Suspended
+              </span>
+            )}
+          </span>
+          {row.email && (
+            <span className="truncate text-xs text-muted-foreground">
+              {row.email}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      label: "Role",
+      width: 130,
+      cell: (row) =>
+        row.isAdmin ? (
+          <span className="text-sm font-medium">Admin</span>
+        ) : (
+          <select
+            className={selectClassName}
+            disabled={busy}
+            value={row.role}
+            onChange={(e) => put(row, "role", { role: e.target.value })}
+          >
+            {roles.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        ),
+    },
+    ...features.map((f) => ({
+      key: `feature:${f}`,
+      label: f,
+      width: 120,
+      cell: (row: Row) => (
+        <input
+          type="checkbox"
+          disabled={busy || row.isAdmin}
+          checked={row.isAdmin || row.features.includes(f)}
+          onChange={() => toggle(row, f)}
+        />
+      ),
+    })),
+    {
+      key: "account",
+      label: "Account",
+      width: 220,
+      cell: (row) => (
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="h-8.5 px-3.5 shadow-xs"
+            disabled={busy || row.name === currentUser.name}
+            onClick={() =>
+              row.suspended
+                ? put(row, "suspended", { suspended: false })
+                : confirm(row, "suspend")
+            }
+          >
+            {row.suspended ? "Reactivate" : "Suspend"}
+          </Button>
+          {row.suspended && (
+            <Button
+              variant="destructive"
+              className="h-8.5 px-3.5"
+              disabled={busy}
+              onClick={() => confirm(row, "delete")}
+            >
+              Delete
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-10 px-4 py-6 md:px-8 md:py-10">
       <div className="flex flex-col gap-1">
@@ -191,108 +273,7 @@ export default function UsersPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Members</h2>
-        <div className="overflow-hidden rounded-xl bg-zinc-50/40 dark:bg-card/40">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="h-12.5 bg-zinc-50 px-4 text-base tracking-tight dark:bg-card">
-                  User
-                </TableHead>
-                <TableHead className="h-12.5 bg-zinc-50 px-0 text-base tracking-tight dark:bg-card">
-                  Role
-                </TableHead>
-                {features.map((f) => (
-                  <TableHead
-                    key={f}
-                    className="h-12.5 bg-zinc-50 px-0 text-base tracking-tight dark:bg-card"
-                  >
-                    {f}
-                  </TableHead>
-                ))}
-                <TableHead className="h-12.5 bg-zinc-50 px-4 text-right text-base tracking-tight dark:bg-card">
-                  Account
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.name} className="h-18">
-                  <TableCell className="px-4 py-4">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-base font-medium tracking-tight">
-                        {row.name}
-                        {row.suspended && (
-                          <span className="ml-2 rounded bg-muted px-2 py-0.5 text-xs font-normal text-(--status-exception)">
-                            Suspended
-                          </span>
-                        )}
-                      </span>
-                      {row.email && (
-                        <span className="text-xs text-muted-foreground">
-                          {row.email}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="px-0 py-4">
-                    {row.isAdmin ? (
-                      <span className="text-sm font-medium">Admin</span>
-                    ) : (
-                      <select
-                        className={selectClassName}
-                        disabled={busy}
-                        value={row.role}
-                        onChange={(e) =>
-                          put(row, "role", { role: e.target.value })
-                        }
-                      >
-                        {roles.map((x) => (
-                          <option key={x}>{x}</option>
-                        ))}
-                      </select>
-                    )}
-                  </TableCell>
-                  {features.map((f) => (
-                    <TableCell key={f} className="px-0 py-4">
-                      <input
-                        type="checkbox"
-                        disabled={busy || row.isAdmin}
-                        checked={row.isAdmin || row.features.includes(f)}
-                        onChange={() => toggle(row, f)}
-                      />
-                    </TableCell>
-                  ))}
-                  <TableCell className="px-4 py-4">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        className="h-8.5 px-3.5 shadow-xs"
-                        disabled={busy || row.name === currentUser.name}
-                        onClick={() =>
-                          row.suspended
-                            ? put(row, "suspended", { suspended: false })
-                            : confirm(row, "suspend")
-                        }
-                      >
-                        {row.suspended ? "Reactivate" : "Suspend"}
-                      </Button>
-                      {row.suspended && (
-                        <Button
-                          variant="destructive"
-                          className="h-8.5 px-3.5"
-                          disabled={busy}
-                          onClick={() => confirm(row, "delete")}
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable6 columns={columns} rows={rows} rowKey={(r) => r.name} />
         <p className="text-sm text-muted-foreground">
           Changes apply at the member's next login.
         </p>
