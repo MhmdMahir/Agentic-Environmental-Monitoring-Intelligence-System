@@ -203,7 +203,7 @@ Files: [model.py](backend/src/chatbot/model.py) (agent), [tools.py](backend/src/
 |------|-------------|--------|
 | `get_database_schema` | Lists tables and columns of the app DB | Read-only, from `information_schema` |
 | `get_my_profile` | Returns the current user's name, display name, email, roles | Takes **no arguments**, so the model cannot ask about anyone else. Only whitelisted fields are returned (the Casdoor user object also holds password hash and secrets) |
-| `search_inventory(query)` | Searches the company's active locations, devices, sensors by name, address, serial, type, or unit. Returns a tree | Scoped to the caller's company. Returns only the fields the model needs (no ids or timestamps). Inactive rows are excluded |
+| `search_inventory(query)` | Searches the company's active locations, devices, sensors by name, address, serial, type, or unit. An empty query lists everything. Returns a tree | Scoped to the caller's company. Returns only the fields the model needs (no ids or timestamps). Inactive rows are excluded |
 
 **Key security idea:** `ChatContext(owner, name)` is built by the server from the verified token and passed to tools through `ToolRuntime`. The model never supplies who the user is. This is why one user cannot trick the AI into reading another company's data.
 
