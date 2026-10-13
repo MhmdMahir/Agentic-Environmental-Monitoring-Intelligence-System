@@ -1,10 +1,8 @@
 from dataclasses import dataclass
 
-import psycopg
 from langchain.tools import ToolRuntime, tool
-from psycopg.rows import dict_row
 from src.admin.casdoor import org_sdk
-from src.chatbot.config import chatbot_settings
+from src.db import get_pool
 
 
 @dataclass
@@ -18,16 +16,16 @@ class ChatContext:
 @tool
 def get_database_schema() -> str:
     """Return the tables and columns (name, type, nullability) of the application database."""
-    with psycopg.connect(chatbot_settings.DATABASE_URL) as conn:
+    with get_pool().connection() as conn:
         rows = conn.execute(
             "SELECT table_name, column_name, data_type, is_nullable "
             "FROM information_schema.columns WHERE table_schema = 'public' "
             "ORDER BY table_name, ordinal_position"
         ).fetchall()
     tables: dict[str, list[str]] = {}
-    for table, col, typ, nullable in rows:
-        tables.setdefault(table, []).append(
-            f"  {col} {typ}{'' if nullable == 'YES' else ' NOT NULL'}"
+    for r in rows:
+        tables.setdefault(r["table_name"], []).append(
+            f"  {r['column_name']} {r['data_type']}{'' if r['is_nullable'] == 'YES' else ' NOT NULL'}"
         )
     return "\n".join(f"{t}\n" + "\n".join(cols) for t, cols in tables.items())
 
@@ -91,7 +89,7 @@ def search_inventory(query: str, runtime: ToolRuntime[ChatContext]) -> list[dict
     q = query.strip().lower()
     if not q:
         return "Query is empty"
-    with psycopg.connect(chatbot_settings.DATABASE_URL, row_factory=dict_row) as conn:
+    with get_pool().connection() as conn:
         company = conn.execute(
             "SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": runtime.context.owner}
         ).fetchone()

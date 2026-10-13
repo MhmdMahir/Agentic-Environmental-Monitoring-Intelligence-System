@@ -56,9 +56,11 @@ def test_schema_tool(monkeypatch):
     class Conn:  # stands in for Postgres so the test needs no database
         def __enter__(self): return self
         def __exit__(self, *a): pass
-        def execute(self, q): return type("R", (), {"fetchall": lambda self: [("sensor", "sensor_id", "integer", "NO")]})()
+        def execute(self, q):
+            row = {"table_name": "sensor", "column_name": "sensor_id", "data_type": "integer", "is_nullable": "NO"}
+            return type("R", (), {"fetchall": lambda self: [row]})()
 
-    monkeypatch.setattr(tools.psycopg, "connect", lambda url: Conn())
+    monkeypatch.setattr(tools, "get_pool", lambda: type("P", (), {"connection": lambda self: Conn()})())
     assert "sensor_id integer NOT NULL" in tools.get_database_schema.invoke({})
 
 
