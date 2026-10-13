@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   CreditCardIcon,
   LogOutIcon,
+  MessageSquareIcon,
   SettingsIcon,
   UserIcon as LucideUserIcon,
 } from "lucide-react";
@@ -31,7 +32,11 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useDashboardNavigation } from "./navigation";
 import { currentUser, notifications } from "../../data";
 
-export function DashboardTopbar() {
+export function DashboardTopbar({
+  onToggleChat,
+}: {
+  onToggleChat: () => void;
+}) {
   const { navigate } = useDashboardNavigation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -143,6 +148,17 @@ export function DashboardTopbar() {
               onClick={openMobileSearch}
             >
               <SearchIcon className="size-4" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-lg"
+              className="hidden size-8.5 rounded-lg md:inline-flex"
+              aria-label="Toggle chat"
+              onClick={onToggleChat}
+            >
+              <MessageSquareIcon className="size-4" />
             </Button>
 
             <DropdownMenu>
