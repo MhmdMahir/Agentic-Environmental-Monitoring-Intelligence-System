@@ -60,4 +60,4 @@ def test_profile_tool_is_scoped_to_context_and_hides_secrets(monkeypatch):
 
     monkeypatch.setattr(tools, "org_sdk", lambda org: S() if org == "org" else None)
     out = tools.get_my_profile.func(runtime=type("RT", (), {"context": tools.ChatContext("org", "u")})())
-    assert out == {"name": "u", "displayName": "U", "email": "u@x.com", "phone": "123", "roles": ["viewer"]}
+    assert out == {"name": "u", "displayName": "U", "email": "u@x.com", "roles": ["viewer"]}
