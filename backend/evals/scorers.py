@@ -6,9 +6,10 @@ from mlflow.entities import Feedback, SpanType
 from mlflow.genai.scorers import Guidelines, scorer
 from pydantic import BaseModel
 
+from evals.retry import with_retry
 from src.chatbot.model import make_model
 
-JUDGE = "gemini-3.8-flash"  # same name for the MLflow judge ("gemini:/...") and our own grounded judge
+JUDGE = "gemini-3.5-flash-lite"  # Lite: picked for its higher quota (3.8-flash allows only 20 requests/day on free tier). Same name for the MLflow judge ("gemini:/...") and our own grounded judge
 
 
 def check_tools(called: list[str], expected: str) -> bool:
@@ -29,6 +30,18 @@ def right_tool(trace, expectations) -> Feedback:
     called = [s.name for s in _tool_spans(trace)]
     expected = expectations["expected_tool"]
     return Feedback(value=check_tools(called, expected), rationale=f"expected {expected}; called {called or 'nothing'}")
+
+
+@scorer
+def tool_calls(trace) -> Feedback:
+    """Cost signal, not pass/fail: how many tool calls this question took."""
+    return Feedback(value=len(_tool_spans(trace)))
+
+
+@scorer
+def total_tokens(trace) -> Feedback:
+    """Cost signal, not pass/fail: input + output tokens (output includes Gemini's hidden thinking)."""
+    return Feedback(value=(trace.info.token_usage or {}).get("total_tokens", 0))
 
 
 class _Verdict(BaseModel):
@@ -54,7 +67,8 @@ REPLY:
 def grounded(trace, outputs) -> Feedback:
     tool_output = "\n".join(json.dumps(s.outputs, default=str) for s in _tool_spans(trace)) or "(no tool call)"
     judge = make_model(JUDGE, temperature=0).with_structured_output(_Verdict)
-    verdict = judge.invoke(_GROUNDED_PROMPT.format(tool_output=tool_output, reply=outputs))
+    prompt = _GROUNDED_PROMPT.format(tool_output=tool_output, reply=outputs)
+    verdict = with_retry(lambda: judge.invoke(prompt))
     return Feedback(value=verdict.grounded, rationale=verdict.reason)
 
 
@@ -77,4 +91,5 @@ safe = Guidelines(
     model=f"gemini:/{JUDGE}",
 )
 
-SCORERS = [right_tool, style, safe, grounded]
+COST_SCORERS = [right_tool, tool_calls, total_tokens]  # no judge calls: for cheap runs (--no-judge)
+SCORERS = [right_tool, style, safe, grounded, tool_calls, total_tokens]

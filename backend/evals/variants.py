@@ -16,6 +16,8 @@ VARIANTS = {
     },
     # Gemini's hidden "thinking" was ~84% of output tokens. Do the scores hold with it off?
     "no_thinking": {"model": BASELINE_MODEL, "system_prompt": None, "tools": TOOLS, "thinking_budget": 0},
+    # Cheaper, higher-quota model as the agent itself. Does it still pick the right tools?
+    "lite": {"model": "gemini-3.5-flash-lite", "system_prompt": None, "tools": TOOLS},
     # Example tool change: does the bot cope without the schema tool?
     "no_schema_tool": {
         "model": BASELINE_MODEL,
