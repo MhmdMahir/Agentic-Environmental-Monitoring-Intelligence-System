@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import Admin from './Admin'
 import ResetPassword from './ResetPassword'
 import HeroPage from './pages/HeroPage'
+import DashboardPage from './pages/DashboardPage'
+import { currentUser } from './components/watermelon/tallie-dashboard/data'
 
 type User = { name: string; email?: string; org: string; isAdmin: boolean }
 
@@ -13,7 +15,11 @@ function App() {
   useEffect(() => {
     fetch('/auth/me')
       .then((r) => (r.ok ? r.json() : null))
-      .then(setUser)
+      .then((u) => {
+        // ponytail: mutates the dashboard's mock user; swap for a context/prop if more fields are needed
+        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org })
+        setUser(u)
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -33,8 +39,9 @@ function App() {
             )
           }
         />
+        <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/" replace />} />
         <Route
-          path="/dashboard"
+          path="/account"
           element={
             user ? (
               <>
