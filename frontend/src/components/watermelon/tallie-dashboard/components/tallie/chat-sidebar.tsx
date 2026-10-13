@@ -20,22 +20,39 @@ export function ChatSidebar({
     text = text.trim();
     if (!text || sending) return;
     const id = () => crypto.randomUUID();
+    const replyId = id();
     setMessages((m) => [...m, { id: id(), role: "user", content: text }]);
     setInput("");
     setSending(true);
-    let reply = "Something went wrong. Try again.";
+    // The reply bubble is created on the first chunk, so the typing indicator shows until then.
+    let reply = "";
+    const show = (content: string) =>
+      setMessages((m) =>
+        m.some((x) => x.id === replyId)
+          ? m.map((x) => (x.id === replyId ? { ...x, content } : x))
+          : [...m, { id: replyId, role: "assistant", content }],
+      );
     try {
-      const r = await fetch("/chat", {
+      const r = await fetch("/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text }),
       });
-      if (r.ok) reply = (await r.json()).reply;
-      else if (r.status === 401) reply = "Please log in again.";
+      if (r.status === 401) reply = "Please log in again.";
+      else if (r.ok) {
+        const reader = r.body!.getReader();
+        const decoder = new TextDecoder();
+        let chunk = await reader.read();
+        while (!chunk.done) {
+          reply += decoder.decode(chunk.value, { stream: true });
+          show(reply);
+          chunk = await reader.read();
+        }
+      }
     } catch {
-      // keep the generic error reply
+      // keep whatever streamed before the failure
     }
-    setMessages((m) => [...m, { id: id(), role: "assistant", content: reply }]);
+    show(reply || "Something went wrong. Try again.");
     setSending(false);
   };
 
