@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
+from src.admin.deps import permissions
 from src.auth.config import auth_settings
 from src.auth.dependencies import current_user
 from src.auth.service import sdk, sessions
@@ -50,6 +51,7 @@ def me(user: dict = Depends(current_user)):
         "email": user.get("email"),
         "org": org_display_name(user["owner"]),
         "isAdmin": bool(user.get("isAdmin")),
+        "permissions": permissions(user),
     }
 
 

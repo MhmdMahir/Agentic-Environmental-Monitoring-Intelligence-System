@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 
-from src.auth.dependencies import current_user
+from src.admin.deps import chatbot
 from src.chatbot.tools import ChatContext
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -21,7 +21,7 @@ def _agent():
 
 
 @router.post("")
-def chat(body: ChatIn, user: dict = Depends(current_user)):
+def chat(body: ChatIn, user: dict = Depends(chatbot)):
     # One conversation per user; the checkpointer replays earlier turns for this thread_id.
     config = {"configurable": {"thread_id": f"{user['owner']}/{user['name']}"}}
     ctx = ChatContext(owner=user["owner"], name=user["name"])
@@ -30,7 +30,7 @@ def chat(body: ChatIn, user: dict = Depends(current_user)):
 
 
 @router.post("/stream")
-def chat_stream(body: ChatIn, user: dict = Depends(current_user)):
+def chat_stream(body: ChatIn, user: dict = Depends(chatbot)):
     # Same thread as /chat. Streams only the reply text.
     config = {"configurable": {"thread_id": f"{user['owner']}/{user['name']}"}}
     ctx = ChatContext(owner=user["owner"], name=user["name"])

@@ -276,11 +276,17 @@ export function DashboardSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={item.name}>
-                    <NavItem item={item} />
-                  </SidebarMenuItem>
-                ))}
+                {group.items
+                  .filter(
+                    (item) =>
+                      !item.permission ||
+                      currentUser.permissions.includes(item.permission),
+                  )
+                  .map((item) => (
+                    <SidebarMenuItem key={item.name}>
+                      <NavItem item={item} />
+                    </SidebarMenuItem>
+                  ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

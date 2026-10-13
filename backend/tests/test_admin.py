@@ -19,21 +19,21 @@ def test_org_admin_passes_admin():
     assert org_admin(u) is u
 
 
-@pytest.mark.parametrize("roles", [[{"name": "feature_alerts"}], ["feature_alerts"]])
+@pytest.mark.parametrize("roles", [[{"name": "feature_chatbot"}], ["feature_chatbot"]])
 def test_require_feature_accepts_dict_or_str_roles(roles):
     u = {"roles": roles}
-    assert require_feature("alerts")(u) is u
+    assert require_feature("chatbot")(u) is u
 
 
 def test_require_feature_403_without_role():
     with pytest.raises(HTTPException) as e:
-        require_feature("alerts")({"roles": [{"name": "feature_history"}]})
+        require_feature("chatbot")({"roles": [{"name": "feature_other"}]})
     assert e.value.status_code == 403
 
 
 def test_require_feature_passes_admin_without_role():
     u = {"isAdmin": True, "roles": []}
-    assert require_feature("alerts")(u) is u
+    assert require_feature("chatbot")(u) is u
 
 
 def role(name, users=()):
@@ -43,16 +43,16 @@ def role(name, users=()):
 def test_set_features_adds_and_removes_only_the_diff():
     s = MagicMock()
     s.org_name = "acme"
-    s.get_user_roles.return_value = [role("feature_history"), role("unrelated")]
-    s.get_role.return_value = role("feature_alerts")  # already exists
-    casdoor.set_features(s, "bob", {"alerts"})
-    s.assign_role_to_user.assert_called_once_with("bob", "feature_alerts")
-    s.remove_role_from_user.assert_called_once_with("bob", "feature_history")
+    s.get_user_roles.return_value = [role("feature_other"), role("unrelated")]
+    s.get_role.return_value = role("feature_chatbot")  # already exists
+    casdoor.set_features(s, "bob", {"chatbot"})
+    s.assign_role_to_user.assert_called_once_with("bob", "feature_chatbot")
+    s.remove_role_from_user.assert_called_once_with("bob", "feature_other")
 
 
 def test_set_features_empty_removes_all_feature_roles():
     s = MagicMock()
-    s.get_user_roles.return_value = [role("feature_history"), role("feature_alerts")]
+    s.get_user_roles.return_value = [role("feature_other"), role("feature_chatbot")]
     casdoor.set_features(s, "bob", set())
     assert s.remove_role_from_user.call_count == 2
     s.assign_role_to_user.assert_not_called()
@@ -72,9 +72,9 @@ def test_set_features_creates_missing_role():
 def test_list_users_maps_roles_to_features():
     s = MagicMock()
     s.get_users.return_value = [NS(owner="acme", name="bob", email="b@x.com", isForbidden=True, isAdmin=True), NS(owner="acme", name="amy", email="a@x.com", isForbidden=False, isAdmin=False)]
-    s.get_roles.return_value = [role("feature_alerts", ["acme/bob"]), role("other", ["acme/amy"])]
+    s.get_roles.return_value = [role("feature_chatbot", ["acme/bob"]), role("other", ["acme/amy"])]
     assert casdoor.list_users(s) == [
-        {"name": "bob", "email": "b@x.com", "role": "viewer", "features": ["alerts"], "suspended": True, "isAdmin": True},
+        {"name": "bob", "email": "b@x.com", "role": "viewer", "features": ["chatbot"], "suspended": True, "isAdmin": True},
         {"name": "amy", "email": "a@x.com", "role": "viewer", "features": [], "suspended": False, "isAdmin": False},
     ]
 
@@ -88,7 +88,7 @@ def test_list_users_reads_role():
 
 def test_set_role_swaps_old_role_and_keeps_features():
     s = MagicMock()
-    s.get_user_roles.return_value = [role("role_viewer"), role("feature_alerts")]
+    s.get_user_roles.return_value = [role("role_viewer"), role("feature_chatbot")]
     s.get_role.return_value = role("role_operator")
     casdoor.set_role(s, "bob", "operator")
     s.assign_role_to_user.assert_called_once_with("bob", "role_operator")
@@ -140,7 +140,7 @@ def fake(monkeypatch):
     s.org_name = "acme"
     s.get_user.return_value = NS(owner="acme", name="bob")
     s.get_user_roles.return_value = []
-    s.get_role.return_value = role("feature_alerts")
+    s.get_role.return_value = role("feature_chatbot")
     monkeypatch.setattr(admin_router, "org_sdk", lambda org: s)
     app.dependency_overrides[current_user] = lambda: ADMIN
     yield s
@@ -150,6 +150,24 @@ def fake(monkeypatch):
 def test_non_admin_gets_403(fake):
     app.dependency_overrides[current_user] = lambda: {"owner": "acme", "isAdmin": False}
     assert client.get("/admin/users").status_code == 403
+
+
+def test_users_feature_can_view_list_but_not_edit(fake):
+    fake.get_users.return_value = []
+    fake.get_roles.return_value = []
+    app.dependency_overrides[current_user] = lambda: {"owner": "acme", "name": "amy", "roles": ["feature_users"]}
+    r = client.get("/admin/users")
+    assert r.status_code == 200 and r.json()["canEdit"] is False
+    assert client.put("/admin/users/bob/role", json={"role": "operator"}).status_code == 403
+    assert client.put("/admin/users/bob/features", json={"features": ["chatbot"]}).status_code == 403
+    assert client.post("/admin/users", json={"email": "b@x.com", "name": "bob"}).status_code == 403
+    fake.assign_role_to_user.assert_not_called()
+
+
+def test_admin_list_can_edit(fake):
+    fake.get_users.return_value = []
+    fake.get_roles.return_value = []
+    assert client.get("/admin/users").json()["canEdit"] is True
 
 
 def test_org_comes_from_token(fake, monkeypatch):
@@ -183,9 +201,9 @@ def test_put_role_other_org_user_404_no_writes(fake):
 
 
 def test_put_features_ok(fake):
-    r = client.put("/admin/users/bob/features", json={"features": ["alerts"]})
+    r = client.put("/admin/users/bob/features", json={"features": ["chatbot"]})
     assert r.status_code == 200
-    fake.assign_role_to_user.assert_called_once_with("bob", "feature_alerts")
+    fake.assign_role_to_user.assert_called_once_with("bob", "feature_chatbot")
 
 
 def test_put_features_unknown_feature_422_no_writes(fake):
@@ -196,13 +214,13 @@ def test_put_features_unknown_feature_422_no_writes(fake):
 
 def test_put_features_other_org_user_404_no_writes(fake):
     fake.get_user.return_value = None
-    r = client.put("/admin/users/ghost/features", json={"features": ["alerts"]})
+    r = client.put("/admin/users/ghost/features", json={"features": ["chatbot"]})
     assert r.status_code == 404
     fake.assign_role_to_user.assert_not_called()
 
 
 def test_put_features_name_with_slash_rejected(fake):
-    r = client.put("/admin/users/otherorg%2Fbob/features", json={"features": ["alerts"]})
+    r = client.put("/admin/users/otherorg%2Fbob/features", json={"features": ["chatbot"]})
     assert r.status_code in (404, 422)
     fake.assign_role_to_user.assert_not_called()
 
@@ -225,11 +243,11 @@ def mail(monkeypatch):
 def test_invite_ok(fake, mail):
     fake.get_user_by_email.return_value = None
     fake.get_user.return_value = None
-    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": ["alerts"]})
+    r = client.post("/admin/users", json={"email": "b@x.com", "name": "bob", "features": ["chatbot"]})
     assert r.status_code == 201
     created = fake.add_user.call_args.args[0]
     assert created.owner == "acme" and created.email == "b@x.com" and created.password
-    fake.assign_role_to_user.assert_any_call("bob", "feature_alerts")
+    fake.assign_role_to_user.assert_any_call("bob", "feature_chatbot")
     fake.assign_role_to_user.assert_any_call("bob", "role_viewer")
     mail.assert_called_once()
 

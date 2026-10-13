@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 
 from src.admin.casdoor import list_users, org_sdk, set_features, set_role, set_suspended
-from src.admin.deps import FEATURES, ROLES, org_admin
+from src.admin.deps import FEATURES, ROLES, org_admin, users_viewer
 from src.admin.mail import send_invite
 from src.auth.router import org_display_name
 
@@ -57,8 +57,14 @@ def check_name(name: str) -> None:
 
 
 @router.get("/users")
-def users(admin: dict = Depends(org_admin)):
-    return {"features": FEATURES, "roles": ROLES, "users": list_users(org_sdk(admin["owner"]))}
+def users(viewer: dict = Depends(users_viewer)):
+    # Viewers with the "users" feature get the list read-only; every write below stays org_admin.
+    return {
+        "features": FEATURES,
+        "roles": ROLES,
+        "users": list_users(org_sdk(viewer["owner"])),
+        "canEdit": bool(viewer.get("isAdmin")),
+    }
 
 
 @router.put("/users/{name}/features")

@@ -33,6 +33,7 @@ import {
   batchStatusFilters,
   batchTransactions,
   buildBatchExportCsv,
+  currentUser,
   filterBatchTransactions,
   metrics,
   sourceLabels,
@@ -448,7 +449,7 @@ function DashboardRoute() {
   const content: ReactNode =
     pathname === "/recharts-test" ? (
       <RechartsTestPage />
-    ) : pathname === "/users" ? (
+    ) : pathname === "/users" && currentUser.permissions.includes("users") ? (
       <UsersPage />
     ) : pathname === "/sensors" ? (
       <SensorsPage />

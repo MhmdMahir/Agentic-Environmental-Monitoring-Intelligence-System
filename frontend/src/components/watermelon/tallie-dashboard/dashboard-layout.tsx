@@ -4,6 +4,7 @@ import { DashboardSidebar } from "./components/tallie/sidebar";
 import { DashboardTopbar } from "./components/tallie/topbar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
+import { currentUser } from "./data";
 import "./dashboard.css";
 
 type DashboardLayoutProps = {
@@ -12,6 +13,7 @@ type DashboardLayoutProps = {
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [chatOpen, setChatOpen] = useState(false);
+  const canChat = currentUser.permissions.includes("chatbot");
 
   return (
     <SidebarProvider
@@ -27,10 +29,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       <DashboardSidebar />
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <DashboardTopbar onToggleChat={() => setChatOpen((o) => !o)} />
+        <DashboardTopbar onToggleChat={canChat ? () => setChatOpen((o) => !o) : undefined} />
         <div className="flex-1 overflow-y-auto">{children}</div>
       </main>
-      <ChatSidebar open={chatOpen} onClose={() => setChatOpen(false)} />
+      {canChat && <ChatSidebar open={chatOpen} onClose={() => setChatOpen(false)} />}
       <Toaster />
     </SidebarProvider>
   );

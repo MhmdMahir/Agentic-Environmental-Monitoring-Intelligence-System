@@ -21,6 +21,10 @@ const json = (method: string, body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+// Column headers / toasts; anything not listed shows its raw name.
+const FEATURE_LABELS: Record<string, string> = { users: "Users & Access" };
+const featureLabel = (f: string) => FEATURE_LABELS[f] ?? f;
+
 const selectClassName =
   "h-8.5 rounded-lg border bg-transparent px-2 text-sm disabled:opacity-50";
 
@@ -29,6 +33,7 @@ export default function UsersPage() {
   const [roles, setRoles] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
+  const [canEdit, setCanEdit] = useState(false); // false = read-only (has the "users" feature but is not an admin)
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<Row | null>(null);
@@ -50,12 +55,13 @@ export default function UsersPage() {
     fetch("/admin/users").then(async (r) => {
       if (!r.ok)
         return setError(
-          r.status === 403 ? "Org admins only" : "Failed to load",
+          r.status === 403 ? "No access to this page" : "Failed to load",
         );
       const d = await r.json();
       setFeatures(d.features);
       setRoles(d.roles);
       setRows(d.users);
+      setCanEdit(d.canEdit);
     });
 
   useEffect(() => {
@@ -68,6 +74,7 @@ export default function UsersPage() {
     row: Row,
     what: "features" | "role" | "suspended",
     body: unknown,
+    done: string,
   ) => {
     if (busy) return;
     setBusy(true);
@@ -76,14 +83,8 @@ export default function UsersPage() {
         `/admin/users/${encodeURIComponent(row.name)}/${what}`,
         json("PUT", body),
       );
-      if (what === "suspended") {
-        const verb =
-          body && (body as { suspended: boolean }).suspended
-            ? "suspended"
-            : "reactivated";
-        if (r.ok) toast.success(`${row.name} ${verb}`);
-        else toast.error(`Couldn't update ${row.name}`);
-      } else setError(r.ok ? "" : "Update failed");
+      if (r.ok) toast.success(done);
+      else toast.error(`Couldn't update ${row.name}`);
       await load();
     } finally {
       setBusy(false);
@@ -109,12 +110,19 @@ export default function UsersPage() {
     setTarget(row);
   };
 
-  const toggle = (row: Row, f: string) =>
-    put(row, "features", {
-      features: row.features.includes(f)
-        ? row.features.filter((x) => x !== f)
-        : [...row.features, f],
-    });
+  const toggle = (row: Row, f: string) => {
+    const on = !row.features.includes(f);
+    put(
+      row,
+      "features",
+      {
+        features: on
+          ? [...row.features, f]
+          : row.features.filter((x) => x !== f),
+      },
+      `${featureLabel(f)} ${on ? "enabled" : "disabled"} for ${row.name}`,
+    );
+  };
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,9 +174,16 @@ export default function UsersPage() {
         ) : (
           <select
             className={selectClassName}
-            disabled={busy}
+            disabled={busy || !canEdit}
             value={row.role}
-            onChange={(e) => put(row, "role", { role: e.target.value })}
+            onChange={(e) =>
+              put(
+                row,
+                "role",
+                { role: e.target.value },
+                `${row.name} is now ${e.target.value}`,
+              )
+            }
           >
             {roles.map((x) => (
               <option key={x}>{x}</option>
@@ -178,16 +193,22 @@ export default function UsersPage() {
     },
     ...features.map((f) => ({
       key: `feature:${f}`,
-      label: f,
+      label: featureLabel(f),
       width: 120,
-      cell: (row: Row) => (
-        <input
-          type="checkbox"
-          disabled={busy || row.isAdmin}
-          checked={row.isAdmin || row.features.includes(f)}
-          onChange={() => toggle(row, f)}
-        />
-      ),
+      cell: (row: Row) => {
+        // The chatbot comes with the operator role, so the box is locked on for them (as it is for admins).
+        const implied =
+          row.isAdmin || (f === "chatbot" && row.role === "operator");
+        return (
+          <input
+            type="checkbox"
+            // "users" is display-only: it can't be granted from this page.
+            disabled={busy || implied || f === "users" || !canEdit}
+            checked={implied || row.features.includes(f)}
+            onChange={() => toggle(row, f)}
+          />
+        );
+      },
     })),
     {
       key: "account",
@@ -198,10 +219,15 @@ export default function UsersPage() {
           <Button
             variant="outline"
             className="h-8.5 px-3.5 shadow-xs"
-            disabled={busy || row.name === currentUser.name}
+            disabled={busy || !canEdit || row.name === currentUser.name}
             onClick={() =>
               row.suspended
-                ? put(row, "suspended", { suspended: false })
+                ? put(
+                    row,
+                    "suspended",
+                    { suspended: false },
+                    `${row.name} reactivated`,
+                  )
                 : confirm(row, "suspend")
             }
           >
@@ -240,36 +266,38 @@ export default function UsersPage() {
         </Alert>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Invite</h2>
-        <form onSubmit={invite} className="flex flex-wrap items-center gap-2">
-          <Input
-            className="w-60"
-            placeholder="Email"
-            type="email"
-            required
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-          <Input
-            className="w-48"
-            placeholder="Username"
-            required
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <select
-            className={selectClassName}
-            value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value })}
-          >
-            {roles.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <Button type="submit">Invite</Button>
-        </form>
-      </section>
+      {canEdit && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">Invite</h2>
+          <form onSubmit={invite} className="flex flex-wrap items-center gap-2">
+            <Input
+              className="w-60"
+              placeholder="Email"
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+            <Input
+              className="w-48"
+              placeholder="Username"
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+            <select
+              className={selectClassName}
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value })}
+            >
+              {roles.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <Button type="submit">Invite</Button>
+          </form>
+        </section>
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Members</h2>
@@ -292,7 +320,12 @@ export default function UsersPage() {
             if (target)
               action === "delete"
                 ? remove(target)
-                : put(target, "suspended", { suspended: true });
+                : put(
+                    target,
+                    "suspended",
+                    { suspended: true },
+                    `${target.name} suspended`,
+                  );
             closeConfirm();
           }}
         >

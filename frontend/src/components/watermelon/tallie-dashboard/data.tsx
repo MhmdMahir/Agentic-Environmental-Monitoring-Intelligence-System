@@ -23,6 +23,7 @@ export type NavigationItem = {
   href: string;
   icon: NavIcon;
   badge?: string;
+  permission?: string; // hidden unless /auth/me lists it
 };
 
 export type NavigationGroup = {
@@ -41,7 +42,7 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/sensors",
         icon: Database,
       },
-      { name: "Users & Access", href: "/users", icon: UserIcon },
+      { name: "Users & Access", href: "/users", icon: UserIcon, permission: "users" },
     ],
   },
   {
@@ -66,6 +67,7 @@ export const currentUser = {
   name: "Alex Morgan",
   email: "alex@aem.com",
   company: "AEM",
+  permissions: [] as string[], // set from /auth/me in App.tsx
   initials: "AM",
   avatar: `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent("Alex Morgan")}`,
 };

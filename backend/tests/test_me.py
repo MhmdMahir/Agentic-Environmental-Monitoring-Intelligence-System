@@ -23,3 +23,16 @@ def test_me_reports_admin(as_user):
 def test_me_reports_non_admin(as_user):
     as_user({"owner": "abc-company", "name": "member", "isAdmin": False})
     assert client.get("/auth/me").json()["isAdmin"] is False
+
+
+def test_me_permissions(as_user):
+    for user, expected in [
+        ({"isAdmin": True}, ["chatbot", "users"]),
+        ({"isAdmin": False, "roles": ["feature_users"]}, ["users"]),
+        ({"isAdmin": False, "roles": ["role_operator"]}, ["chatbot"]),
+        ({"isAdmin": False, "roles": ["role_viewer", "feature_chatbot"]}, ["chatbot"]),
+        ({"isAdmin": False, "roles": ["role_viewer"]}, []),
+        ({"isAdmin": False}, []),
+    ]:
+        as_user({"owner": "abc-company", "name": "x", **user})
+        assert client.get("/auth/me").json()["permissions"] == expected
