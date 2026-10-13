@@ -57,7 +57,19 @@ services:
 
     networks:
       - casdoor-network
-      
+
+  # MLflow tracking server for the chatbot evals (backend/evals). UI: http://localhost:5001
+  # Host port 5001 because macOS uses 5000 for AirPlay Receiver.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.17.1
+    container_name: mlflow
+    restart: unless-stopped
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --serve-artifacts --artifacts-destination /mlflow/artifacts --default-artifact-root mlflow-artifacts:/
+    ports:
+      - "5001:5000"
+    volumes:
+      - ./mlflow-data:/mlflow
+
 networks:
   casdoor-network:
     driver: bridge

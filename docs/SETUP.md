@@ -155,3 +155,13 @@ You should see `Local: http://localhost:5173/`. Leave this terminal open too.
 
 - Backend and frontend: press Ctrl+C in their terminals.
 - Casdoor and database: `docker compose down` (data is kept in `db-data/`).
+
+## Chatbot evals (optional)
+
+Scores the chatbot with MLflow so you can compare prompts, models and tools.
+
+1. `docker compose up -d mlflow` (UI: http://localhost:5001)
+2. With the backend venv active: `cd backend && pip install -r requirements-eval.txt` (adds MLflow on top of `requirements.txt`; with uv: `uv pip install -r requirements-eval.txt`)
+3. In `backend/.env` set `EVAL_OWNER` and `EVAL_USER` to a real Casdoor org and user.
+4. `python -m evals.run_eval --variant baseline` (add `--limit 2` for a quick check)
+5. Open http://localhost:5001, experiment `chatbot-eval`. Add your own variants in `backend/evals/variants.py` and questions in `backend/evals/dataset.py`.
