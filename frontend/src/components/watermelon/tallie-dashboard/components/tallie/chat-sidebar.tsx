@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { SendIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Chat } from "@/components/ui/chat";
+import type { Message } from "@/components/ui/chat-message";
 import { cn } from "@/lib/utils";
-
-type Message = { role: "user" | "bot"; text: string };
 
 export function ChatSidebar({
   open,
@@ -14,19 +13,15 @@ export function ChatSidebar({
   onClose: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [draft, setDraft] = useState("");
+  const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, sending]);
-
-  const send = async () => {
-    const text = draft.trim();
+  const send = async (text: string) => {
+    text = text.trim();
     if (!text || sending) return;
-    setMessages((m) => [...m, { role: "user", text }]);
-    setDraft("");
+    const id = () => crypto.randomUUID();
+    setMessages((m) => [...m, { id: id(), role: "user", content: text }]);
+    setInput("");
     setSending(true);
     let reply = "Something went wrong. Try again.";
     try {
@@ -40,7 +35,7 @@ export function ChatSidebar({
     } catch {
       // keep the generic error reply
     }
-    setMessages((m) => [...m, { role: "bot", text: reply }]);
+    setMessages((m) => [...m, { id: id(), role: "assistant", content: reply }]);
     setSending(false);
   };
 
@@ -67,58 +62,17 @@ export function ChatSidebar({
           </Button>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {messages.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              Ask me anything about your environment data.
-            </p>
-          )}
-          {messages.map((m, i) => (
-            <div
-              key={i}
-              className={cn(
-                "max-w-[85%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm",
-                m.role === "user"
-                  ? "ml-auto bg-primary text-primary-foreground"
-                  : "bg-secondary",
-              )}
-            >
-              {m.text}
-            </div>
-          ))}
-          {sending && (
-            <div className="w-fit rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
-              Thinking…
-            </div>
-          )}
-          <div ref={endRef} />
-        </div>
-
-        <form
-          className="flex shrink-0 items-end gap-2 border-t p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
+        <Chat
+          className="min-h-0 flex-1 p-3"
+          messages={messages}
+          input={input}
+          handleInputChange={(e) => setInput(e.target.value)}
+          handleSubmit={(e) => {
+            e?.preventDefault?.();
+            send(input);
           }}
-        >
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send();
-              }
-            }}
-            rows={1}
-            placeholder="Message"
-            aria-label="Chat message"
-            className="min-h-9 resize-none"
-          />
-          <Button type="submit" size="icon" aria-label="Send" disabled={sending}>
-            <SendIcon />
-          </Button>
-        </form>
+          isGenerating={sending}
+        />
       </div>
     </aside>
   );
