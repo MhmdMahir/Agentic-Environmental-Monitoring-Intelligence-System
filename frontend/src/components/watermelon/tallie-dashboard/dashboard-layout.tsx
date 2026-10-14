@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { ChatSidebar } from "./components/tallie/chat-sidebar";
+import { ChatSidebar } from "@/features/chat/components/ChatSidebar";
 import { DashboardSidebar } from "./components/tallie/sidebar";
 import { DashboardTopbar } from "./components/tallie/topbar";
 import { SidebarProvider } from "@/components/ui/sidebar";
