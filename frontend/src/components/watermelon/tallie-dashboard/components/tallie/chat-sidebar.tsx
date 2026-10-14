@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Chat } from "@/components/ui/chat";
 import type { Message } from "@/components/ui/chat-message";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function ChatSidebar({
@@ -33,11 +34,7 @@ export function ChatSidebar({
           : [...m, { id: replyId, role: "assistant", content }],
       );
     try {
-      const r = await fetch("/chat/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
-      });
+      const r = await api.post("/chat/stream", { message: text });
       if (r.status === 401) reply = "Please log in again.";
       else if (r.ok) {
         const reader = r.body!.getReader();

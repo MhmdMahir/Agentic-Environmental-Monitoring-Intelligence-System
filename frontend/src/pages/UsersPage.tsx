@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
 import { Input } from "@/components/ui/input";
+import { api, errorDetail } from "@/lib/api";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
 
 type Row = {
@@ -14,12 +15,6 @@ type Row = {
   suspended: boolean;
   isAdmin: boolean;
 };
-
-const json = (method: string, body: unknown) => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 // Column headers / toasts; anything not listed shows its raw name.
 const FEATURE_LABELS: Record<string, string> = { users: "Users & Access" };
@@ -52,7 +47,7 @@ export default function UsersPage() {
   }, [target]);
 
   const load = () =>
-    fetch("/admin/users").then(async (r) => {
+    api.get("/admin/users").then(async (r) => {
       if (!r.ok)
         return setError(
           r.status === 403 ? "No access to this page" : "Failed to load",
@@ -79,9 +74,9 @@ export default function UsersPage() {
     if (busy) return;
     setBusy(true);
     try {
-      const r = await fetch(
+      const r = await api.put(
         `/admin/users/${encodeURIComponent(row.name)}/${what}`,
-        json("PUT", body),
+        body,
       );
       if (r.ok) toast.success(done);
       else toast.error(`Couldn't update ${row.name}`);
@@ -94,9 +89,7 @@ export default function UsersPage() {
   const remove = async (row: Row) => {
     setBusy(true);
     try {
-      const r = await fetch(`/admin/users/${encodeURIComponent(row.name)}`, {
-        method: "DELETE",
-      });
+      const r = await api.del(`/admin/users/${encodeURIComponent(row.name)}`);
       if (r.ok) toast.success(`${row.name} deleted`);
       else toast.error(`Couldn't delete ${row.name}`);
       await load();
@@ -126,17 +119,12 @@ export default function UsersPage() {
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await fetch(
-      "/admin/users",
-      json("POST", { ...form, features: [] }),
-    );
-    // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
-    const detail = r.ok ? "" : (await r.json()).detail;
+    const r = await api.post("/admin/users", { ...form, features: [] });
     if (r.ok)
       toast.success("Invitation sent", {
         description: `${form.email} has been invited.`,
       });
-    else toast.error(typeof detail === "string" ? detail : "Invite failed");
+    else toast.error(await errorDetail(r, "Invite failed"));
     if (r.ok) setForm({ email: "", name: "", role: "viewer" });
     load();
   };

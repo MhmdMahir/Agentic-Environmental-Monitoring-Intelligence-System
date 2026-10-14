@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import Admin from './Admin'
+import { api } from './lib/api'
 import HeroPage from './pages/HeroPage'
 import DashboardPage from './pages/DashboardPage'
 import { currentUser } from './components/watermelon/tallie-dashboard/data'
@@ -12,7 +13,7 @@ function App() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch('/auth/me')
+    api.get('/auth/me')
       .then((r) => (r.ok ? r.json() : null))
       .then((u) => {
         // ponytail: mutates the dashboard's mock user; swap for a context/prop if more fields are needed

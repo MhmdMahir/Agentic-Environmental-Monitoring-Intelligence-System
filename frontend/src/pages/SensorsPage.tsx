@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { api, errorDetail } from "@/lib/api";
 import { Textarea } from "@/components/ui/textarea";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
 
@@ -74,12 +75,6 @@ const LEVELS: Level[] = [
   },
 ];
 
-const json = (method: string, body: unknown) => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
-
 // Form strings -> API body: blank becomes null, number fields become numbers.
 const toBody = (fields: Field[], v: Record<string, string>, status: string) => ({
   ...Object.fromEntries(
@@ -120,12 +115,11 @@ export default function SensorsPage() {
   useEffect(() => {
     let stale = false; // a slow response from the previous level must not overwrite this one
     setRows([]);
-    fetch(url).then(async (r) => {
+    api.get(url).then(async (r) => {
       if (stale) return;
       if (!r.ok) {
         // 403 means not an admin, or no company for this org; the server's detail says which.
-        const d = (await r.json().catch(() => ({}))).detail;
-        return setError(typeof d === "string" ? d : "Failed to load");
+        return setError(await errorDetail(r, "Failed to load"));
       }
       setError("");
       setRows(await r.json());
@@ -145,11 +139,8 @@ export default function SensorsPage() {
     setEditing(r);
   };
 
-  const failure = async (r: Response, fallback: string) => {
-    // 422 detail is a list of objects; only a plain string can be shown.
-    const d = (await r.json().catch(() => ({}))).detail;
-    toast.error(typeof d === "string" ? d : fallback);
-  };
+  const failure = async (r: Response, fallback: string) =>
+    toast.error(await errorDetail(r, fallback));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,13 +148,10 @@ export default function SensorsPage() {
     setBusy(true);
     try {
       const isNew = editing === "new";
-      const r = await fetch(
-        isNew ? url : level.item(idOf(editing)),
-        json(
-          isNew ? "POST" : "PUT",
-          toBody(level.fields, values, isNew ? "active" : editing.status),
-        ),
-      );
+      const body = toBody(level.fields, values, isNew ? "active" : editing.status);
+      const r = isNew
+        ? await api.post(url, body)
+        : await api.put(level.item(idOf(editing)), body);
       if (!r.ok) return failure(r, "Save failed");
       toast.success(`${level.noun} ${isNew ? "created" : "saved"}`);
       setEditing(null);
@@ -178,11 +166,11 @@ export default function SensorsPage() {
     setBusy(true);
     try {
       const res = active
-        ? await fetch(
+        ? await api.put(
             level.item(idOf(r)),
-            json("PUT", toBody(level.fields, fromRow(level.fields, r), "active")),
+            toBody(level.fields, fromRow(level.fields, r), "active"),
           )
-        : await fetch(level.item(idOf(r)), { method: "DELETE" });
+        : await api.del(level.item(idOf(r)));
       if (!res.ok) return failure(res, "Update failed");
       setReload((n) => n + 1);
     } finally {

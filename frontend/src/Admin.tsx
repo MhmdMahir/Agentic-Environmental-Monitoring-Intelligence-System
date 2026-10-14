@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react'
+import { api, errorDetail } from '@/lib/api'
 
 type Row = { name: string; email?: string; role: string; features: string[] }
-
-const json = (method: string, body: unknown) => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
 
 export default function Admin() {
   const [features, setFeatures] = useState<string[]>([])
@@ -17,7 +12,7 @@ export default function Admin() {
   const [busy, setBusy] = useState(false)
 
   const load = () =>
-    fetch('/admin/users').then(async (r) => {
+    api.get('/admin/users').then(async (r) => {
       if (!r.ok) return setError(r.status === 403 ? 'Org admins only' : 'Failed to load')
       const d = await r.json()
       setFeatures(d.features)
@@ -35,7 +30,7 @@ export default function Admin() {
     if (busy) return
     setBusy(true)
     try {
-      const r = await fetch(`/admin/users/${encodeURIComponent(row.name)}/${what}`, json('PUT', body))
+      const r = await api.put(`/admin/users/${encodeURIComponent(row.name)}/${what}`, body)
       setError(r.ok ? '' : 'Update failed')
       await load()
     } finally {
@@ -48,10 +43,8 @@ export default function Admin() {
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault()
-    const r = await fetch('/admin/users', json('POST', { ...form, features: [] }))
-    // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
-    const detail = r.ok ? '' : (await r.json()).detail
-    setError(r.ok ? '' : typeof detail === 'string' ? detail : 'Invite failed')
+    const r = await api.post('/admin/users', { ...form, features: [] })
+    setError(r.ok ? '' : await errorDetail(r, 'Invite failed'))
     if (r.ok) setForm({ email: '', name: '', role: 'viewer' })
     load()
   }
