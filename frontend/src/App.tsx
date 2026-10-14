@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import heroImg from './assets/hero.png'
+import Admin from './Admin'
+import HeroPage from './pages/HeroPage'
+import DashboardPage from './pages/DashboardPage'
+import { currentUser } from './components/watermelon/tallie-dashboard/data'
 
-type User = { name: string; email?: string }
+type User = { name: string; email?: string; org: string; isAdmin: boolean; permissions: string[] }
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -11,7 +14,11 @@ function App() {
   useEffect(() => {
     fetch('/auth/me')
       .then((r) => (r.ok ? r.json() : null))
-      .then(setUser)
+      .then((u) => {
+        // ponytail: mutates the dashboard's mock user; swap for a context/prop if more fields are needed
+        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org, permissions: u.permissions })
+        setUser(u)
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -27,27 +34,13 @@ function App() {
             user ? (
               <Navigate to="/dashboard" replace />
             ) : (
-              <>
-                <img src={heroImg} alt="" width={200} />
-                <h1>Armstrong Environment Monitor</h1>
-                <a href="/auth/login">Log in</a>
-              </>
+              <HeroPage />
             )
           }
         />
-        <Route
-          path="/dashboard"
-          element={
-            user ? (
-              <>
-                <p>Hello {user.name}</p>
-                <a href="/auth/logout">Log out</a>
-              </>
-            ) : (
-              <Navigate to="/" replace />
-            )
-          }
-        />
+        <Route path="/dashboard/*" element={user ? <DashboardPage /> : <Navigate to="/" replace />} />
+        <Route path="/account" element={<Navigate to="/dashboard/account" replace />} />
+        <Route path="/members" element={user ? <Admin /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
