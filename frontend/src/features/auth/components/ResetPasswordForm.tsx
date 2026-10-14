@@ -2,29 +2,21 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useChangePassword } from '../useChangePassword'
 
-export default function ResetPassword() {
+export default function ResetPasswordForm() {
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const changePassword = useChangePassword()
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (newPassword !== confirm) return toast.error('New passwords do not match')
-    const r = await fetch('/auth/password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
-    })
-    if (r.ok) {
-      toast.success('Password changed')
+    if (await changePassword(oldPassword, newPassword)) {
       setOldPassword('')
       setNewPassword('')
       setConfirm('')
-    } else {
-      // FastAPI sends a list of objects for 422 validation errors; only plain-string details can render.
-      const d = await r.json().catch(() => ({}))
-      toast.error(typeof d.detail === 'string' ? d.detail : 'Password change failed')
     }
   }
 

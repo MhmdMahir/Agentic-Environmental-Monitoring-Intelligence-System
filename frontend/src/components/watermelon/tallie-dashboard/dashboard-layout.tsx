@@ -1,10 +1,10 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { ChatSidebar } from "./components/tallie/chat-sidebar";
+import { ChatSidebar } from "@/features/chat/components/ChatSidebar";
 import { DashboardSidebar } from "./components/tallie/sidebar";
 import { DashboardTopbar } from "./components/tallie/topbar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
-import { currentUser } from "./data";
+import { useUser } from "@/features/auth/useAuth";
 import "./dashboard.css";
 
 type DashboardLayoutProps = {
@@ -13,7 +13,7 @@ type DashboardLayoutProps = {
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [chatOpen, setChatOpen] = useState(false);
-  const canChat = currentUser.permissions.includes("chatbot");
+  const canChat = useUser().permissions.includes("chatbot");
 
   return (
     <SidebarProvider

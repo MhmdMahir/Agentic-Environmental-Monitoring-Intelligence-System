@@ -63,15 +63,6 @@ export const navigationGroups: NavigationGroup[] = [
   },
 ];
 
-export const currentUser = {
-  name: "Alex Morgan",
-  email: "alex@aem.com",
-  company: "AEM",
-  permissions: [] as string[], // set from /auth/me in App.tsx
-  initials: "AM",
-  avatar: `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent("Alex Morgan")}`,
-};
-
 export const notifications = [
   {
     id: "exception-spike",
