@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useUser } from "@/features/auth/useAuth";
 import { Input } from "@/components/ui/input";
-import { apiRaw, errorDetail } from "@/lib/api";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
-
-type Row = {
-  name: string;
-  email?: string;
-  role: string;
-  features: string[];
-  suspended: boolean;
-  isAdmin: boolean;
-};
+import { useUser } from "@/features/auth/useAuth";
+import { useUsers } from "../hooks/useUsers";
+import type { UserRow as Row } from "../types";
 
 // Column headers / toasts; anything not listed shows its raw name.
 const FEATURE_LABELS: Record<string, string> = { users: "Users & Access" };
@@ -25,13 +16,11 @@ const selectClassName =
 
 export default function UsersPage() {
   const user = useUser();
-  const [features, setFeatures] = useState<string[]>([]);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [error, setError] = useState("");
-  const [canEdit, setCanEdit] = useState(false); // false = read-only (has the "users" feature but is not an admin)
+  const {
+    features, roles, rows, canEdit, error, busy,
+    setRole, toggleFeature, setSuspended, remove, invite,
+  } = useUsers();
   const [form, setForm] = useState({ email: "", name: "", role: "viewer" });
-  const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<Row | null>(null);
   const [action, setAction] = useState<"suspend" | "delete">("suspend");
   const [typed, setTyped] = useState("");
@@ -47,87 +36,14 @@ export default function UsersPage() {
     else dialogRef.current?.close();
   }, [target]);
 
-  const load = () =>
-    apiRaw.get("/admin/users").then(async (r) => {
-      if (!r.ok)
-        return setError(
-          r.status === 403 ? "No access to this page" : "Failed to load",
-        );
-      const d = await r.json();
-      setFeatures(d.features);
-      setRoles(d.roles);
-      setRows(d.users);
-      setCanEdit(d.canEdit);
-    });
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  // One PUT at a time: each PUT replaces the whole feature list, so a click sent before the
-  // previous PUT's reload finishes would overwrite that earlier change.
-  const put = async (
-    row: Row,
-    what: "features" | "role" | "suspended",
-    body: unknown,
-    done: string,
-  ) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const r = await apiRaw.put(
-        `/admin/users/${encodeURIComponent(row.name)}/${what}`,
-        body,
-      );
-      if (r.ok) toast.success(done);
-      else toast.error(`Couldn't update ${row.name}`);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (row: Row) => {
-    setBusy(true);
-    try {
-      const r = await apiRaw.del(`/admin/users/${encodeURIComponent(row.name)}`);
-      if (r.ok) toast.success(`${row.name} deleted`);
-      else toast.error(`Couldn't delete ${row.name}`);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const confirm = (row: Row, a: "suspend" | "delete") => {
     setAction(a);
     setTarget(row);
   };
 
-  const toggle = (row: Row, f: string) => {
-    const on = !row.features.includes(f);
-    put(
-      row,
-      "features",
-      {
-        features: on
-          ? [...row.features, f]
-          : row.features.filter((x) => x !== f),
-      },
-      `${featureLabel(f)} ${on ? "enabled" : "disabled"} for ${row.name}`,
-    );
-  };
-
-  const invite = async (e: React.FormEvent) => {
+  const submitInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await apiRaw.post("/admin/users", { ...form, features: [] });
-    if (r.ok)
-      toast.success("Invitation sent", {
-        description: `${form.email} has been invited.`,
-      });
-    else toast.error(await errorDetail(r, "Invite failed"));
-    if (r.ok) setForm({ email: "", name: "", role: "viewer" });
-    load();
+    if (await invite(form)) setForm({ email: "", name: "", role: "viewer" });
   };
 
   const columns: Column<Row>[] = [
@@ -165,14 +81,7 @@ export default function UsersPage() {
             className={selectClassName}
             disabled={busy || !canEdit}
             value={row.role}
-            onChange={(e) =>
-              put(
-                row,
-                "role",
-                { role: e.target.value },
-                `${row.name} is now ${e.target.value}`,
-              )
-            }
+            onChange={(e) => setRole(row, e.target.value)}
           >
             {roles.map((x) => (
               <option key={x}>{x}</option>
@@ -194,7 +103,7 @@ export default function UsersPage() {
             // "users" is display-only: it can't be granted from this page.
             disabled={busy || implied || f === "users" || !canEdit}
             checked={implied || row.features.includes(f)}
-            onChange={() => toggle(row, f)}
+            onChange={() => toggleFeature(row, f, featureLabel(f))}
           />
         );
       },
@@ -211,12 +120,7 @@ export default function UsersPage() {
             disabled={busy || !canEdit || row.name === user.name}
             onClick={() =>
               row.suspended
-                ? put(
-                    row,
-                    "suspended",
-                    { suspended: false },
-                    `${row.name} reactivated`,
-                  )
+                ? setSuspended(row, false)
                 : confirm(row, "suspend")
             }
           >
@@ -258,7 +162,7 @@ export default function UsersPage() {
       {canEdit && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">Invite</h2>
-          <form onSubmit={invite} className="flex flex-wrap items-center gap-2">
+          <form onSubmit={submitInvite} className="flex flex-wrap items-center gap-2">
             <Input
               className="w-60"
               placeholder="Email"
@@ -307,14 +211,7 @@ export default function UsersPage() {
           onSubmit={(e) => {
             e.preventDefault();
             if (target)
-              action === "delete"
-                ? remove(target)
-                : put(
-                    target,
-                    "suspended",
-                    { suspended: true },
-                    `${target.name} suspended`,
-                  );
+              action === "delete" ? remove(target) : setSuspended(target, true);
             closeConfirm();
           }}
         >
