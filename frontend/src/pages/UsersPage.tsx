@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
+import { useUser } from "@/features/auth/useAuth";
 import { Input } from "@/components/ui/input";
 import { apiRaw, errorDetail } from "@/lib/api";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
@@ -24,6 +24,7 @@ const selectClassName =
   "h-8.5 rounded-lg border bg-transparent px-2 text-sm disabled:opacity-50";
 
 export default function UsersPage() {
+  const user = useUser();
   const [features, setFeatures] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -207,7 +208,7 @@ export default function UsersPage() {
           <Button
             variant="outline"
             className="h-8.5 px-3.5 shadow-xs"
-            disabled={busy || !canEdit || row.name === currentUser.name}
+            disabled={busy || !canEdit || row.name === user.name}
             onClick={() =>
               row.suspended
                 ? put(

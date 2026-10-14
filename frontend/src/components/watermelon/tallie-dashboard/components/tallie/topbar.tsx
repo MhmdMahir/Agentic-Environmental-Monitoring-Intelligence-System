@@ -30,13 +30,16 @@ import {
 } from "@/components/ui/input-group";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useDashboardNavigation } from "./navigation";
-import { currentUser, notifications } from "../../data";
+import { notifications } from "../../data";
+import { useUser } from "@/features/auth/useAuth";
+import { avatarUrl } from "@/features/auth/userDisplay";
 
 export function DashboardTopbar({
   onToggleChat,
 }: {
   onToggleChat?: () => void; // omitted when the user has no chatbot permission
 }) {
+  const user = useUser();
   const { navigate } = useDashboardNavigation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -218,7 +221,7 @@ export function DashboardTopbar({
                 aria-label="Account menu"
               >
                 <img
-                  src={currentUser.avatar}
+                  src={avatarUrl(user.name)}
                   alt=""
                   className="size-8.5 rounded-lg border bg-muted object-cover"
                 />
@@ -231,9 +234,9 @@ export function DashboardTopbar({
                 <DropdownMenuLabel className="font-normal">
                   <div className="leading-tight">
                     <p className="text-sm font-medium text-foreground">
-                      {currentUser.name}
+                      {user.name}
                     </p>
-                    <p>{currentUser.company}</p>
+                    <p>{user.org}</p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />

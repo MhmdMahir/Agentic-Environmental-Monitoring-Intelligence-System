@@ -33,7 +33,6 @@ import {
   batchStatusFilters,
   batchTransactions,
   buildBatchExportCsv,
-  currentUser,
   filterBatchTransactions,
   metrics,
   sourceLabels,
@@ -43,6 +42,7 @@ import {
   type SourceKind,
 } from "@/components/watermelon/tallie-dashboard/data";
 import { cn } from "@/lib/utils";
+import { useUser } from "@/features/auth/useAuth";
 import type { ReactNode } from "react";
 import RechartsTestPage from "./RechartsTestPage";
 import UsersPage from "./UsersPage";
@@ -444,12 +444,13 @@ const blankRoutes = new Set([
 ]);
 
 function DashboardRoute() {
+  const user = useUser();
   const { pathname } = useDashboardNavigation();
 
   const content: ReactNode =
     pathname === "/recharts-test" ? (
       <RechartsTestPage />
-    ) : pathname === "/users" && currentUser.permissions.includes("users") ? (
+    ) : pathname === "/users" && user.permissions.includes("users") ? (
       <UsersPage />
     ) : pathname === "/sensors" ? (
       <SensorsPage />

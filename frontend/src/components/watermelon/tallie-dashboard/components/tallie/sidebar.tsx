@@ -38,7 +38,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { currentUser, navigationGroups, type NavigationItem } from "../../data";
+import { navigationGroups, type NavigationItem } from "../../data";
+import { useUser } from "@/features/auth/useAuth";
 import { cn } from "@/lib/utils";
 
 const menuButtonClassName = cn(
@@ -155,6 +156,7 @@ function DarkModeItem() {
 }
 
 function ProfileItem() {
+  const user = useUser();
   const { navigate } = useDashboardNavigation();
   return (
     <SidebarMenuItem>
@@ -175,7 +177,7 @@ function ProfileItem() {
           <DropdownMenuLabel className="font-normal">
             <div className="leading-tight">
               <p className="text-sm font-medium text-foreground">
-                {currentUser.name}
+                {user.name}
               </p>
             </div>
           </DropdownMenuLabel>
@@ -248,6 +250,7 @@ function CollapseControl({
 }
 
 export function DashboardSidebar() {
+  const user = useUser();
   const { state, toggleSidebar } = useSidebar();
   const collapsed = state === "collapsed";
 
@@ -280,7 +283,7 @@ export function DashboardSidebar() {
                   .filter(
                     (item) =>
                       !item.permission ||
-                      currentUser.permissions.includes(item.permission),
+                      user.permissions.includes(item.permission),
                   )
                   .map((item) => (
                     <SidebarMenuItem key={item.name}>
