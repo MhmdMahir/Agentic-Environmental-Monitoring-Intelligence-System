@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
 import { Input } from "@/components/ui/input";
-import { api, errorDetail } from "@/lib/api";
+import { apiRaw, errorDetail } from "@/lib/api";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
 
 type Row = {
@@ -47,7 +47,7 @@ export default function UsersPage() {
   }, [target]);
 
   const load = () =>
-    api.get("/admin/users").then(async (r) => {
+    apiRaw.get("/admin/users").then(async (r) => {
       if (!r.ok)
         return setError(
           r.status === 403 ? "No access to this page" : "Failed to load",
@@ -74,7 +74,7 @@ export default function UsersPage() {
     if (busy) return;
     setBusy(true);
     try {
-      const r = await api.put(
+      const r = await apiRaw.put(
         `/admin/users/${encodeURIComponent(row.name)}/${what}`,
         body,
       );
@@ -89,7 +89,7 @@ export default function UsersPage() {
   const remove = async (row: Row) => {
     setBusy(true);
     try {
-      const r = await api.del(`/admin/users/${encodeURIComponent(row.name)}`);
+      const r = await apiRaw.del(`/admin/users/${encodeURIComponent(row.name)}`);
       if (r.ok) toast.success(`${row.name} deleted`);
       else toast.error(`Couldn't delete ${row.name}`);
       await load();
@@ -119,7 +119,7 @@ export default function UsersPage() {
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await api.post("/admin/users", { ...form, features: [] });
+    const r = await apiRaw.post("/admin/users", { ...form, features: [] });
     if (r.ok)
       toast.success("Invitation sent", {
         description: `${form.email} has been invited.`,

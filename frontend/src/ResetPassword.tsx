@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api, errorDetail } from '@/lib/api'
+import { apiRaw, errorDetail } from '@/lib/api'
 
 export default function ResetPassword() {
   const [oldPassword, setOldPassword] = useState('')
@@ -12,7 +12,7 @@ export default function ResetPassword() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (newPassword !== confirm) return toast.error('New passwords do not match')
-    const r = await api.post('/auth/password', { old_password: oldPassword, new_password: newPassword })
+    const r = await apiRaw.post('/auth/password', { old_password: oldPassword, new_password: newPassword })
     if (r.ok) {
       toast.success('Password changed')
       setOldPassword('')

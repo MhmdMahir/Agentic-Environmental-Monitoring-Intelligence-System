@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, errorDetail } from '@/lib/api'
+import { apiRaw, errorDetail } from '@/lib/api'
 
 type Row = { name: string; email?: string; role: string; features: string[] }
 
@@ -12,7 +12,7 @@ export default function Admin() {
   const [busy, setBusy] = useState(false)
 
   const load = () =>
-    api.get('/admin/users').then(async (r) => {
+    apiRaw.get('/admin/users').then(async (r) => {
       if (!r.ok) return setError(r.status === 403 ? 'Org admins only' : 'Failed to load')
       const d = await r.json()
       setFeatures(d.features)
@@ -30,7 +30,7 @@ export default function Admin() {
     if (busy) return
     setBusy(true)
     try {
-      const r = await api.put(`/admin/users/${encodeURIComponent(row.name)}/${what}`, body)
+      const r = await apiRaw.put(`/admin/users/${encodeURIComponent(row.name)}/${what}`, body)
       setError(r.ok ? '' : 'Update failed')
       await load()
     } finally {
@@ -43,7 +43,7 @@ export default function Admin() {
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault()
-    const r = await api.post('/admin/users', { ...form, features: [] })
+    const r = await apiRaw.post('/admin/users', { ...form, features: [] })
     setError(r.ok ? '' : await errorDetail(r, 'Invite failed'))
     if (r.ok) setForm({ email: '', name: '', role: 'viewer' })
     load()

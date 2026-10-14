@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, errorDetail } from "@/lib/api";
+import { apiRaw, errorDetail } from "@/lib/api";
 import { Textarea } from "@/components/ui/textarea";
 import DataTable6, { type Column } from "@/components/watermelon/data-table-6";
 
@@ -115,7 +115,7 @@ export default function SensorsPage() {
   useEffect(() => {
     let stale = false; // a slow response from the previous level must not overwrite this one
     setRows([]);
-    api.get(url).then(async (r) => {
+    apiRaw.get(url).then(async (r) => {
       if (stale) return;
       if (!r.ok) {
         // 403 means not an admin, or no company for this org; the server's detail says which.
@@ -150,8 +150,8 @@ export default function SensorsPage() {
       const isNew = editing === "new";
       const body = toBody(level.fields, values, isNew ? "active" : editing.status);
       const r = isNew
-        ? await api.post(url, body)
-        : await api.put(level.item(idOf(editing)), body);
+        ? await apiRaw.post(url, body)
+        : await apiRaw.put(level.item(idOf(editing)), body);
       if (!r.ok) return failure(r, "Save failed");
       toast.success(`${level.noun} ${isNew ? "created" : "saved"}`);
       setEditing(null);
@@ -166,11 +166,11 @@ export default function SensorsPage() {
     setBusy(true);
     try {
       const res = active
-        ? await api.put(
+        ? await apiRaw.put(
             level.item(idOf(r)),
             toBody(level.fields, fromRow(level.fields, r), "active"),
           )
-        : await api.del(level.item(idOf(r)));
+        : await apiRaw.del(level.item(idOf(r)));
       if (!res.ok) return failure(res, "Update failed");
       setReload((n) => n + 1);
     } finally {
