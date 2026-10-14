@@ -47,7 +47,7 @@ import type { ReactNode } from "react";
 import RechartsTestPage from "./RechartsTestPage";
 import UsersPage from "@/features/users/components/UsersPage";
 import AccountPage from "./AccountPage";
-import SensorsPage from "./SensorsPage";
+import SensorsPage from "@/features/sensors/components/SensorsPage";
 import DashboardLayout from "@/components/watermelon/tallie-dashboard/dashboard-layout";
 import {
   DashboardNavigationProvider,
