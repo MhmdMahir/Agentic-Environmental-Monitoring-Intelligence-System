@@ -22,7 +22,7 @@ export function errorMessage(e: unknown, fallback: string): string {
   if (e.status === 0) return "Can't reach the server";
   if (e.status >= 500) return "Something went wrong. Try again.";
   if (e.status === 403) return text ?? "You don't have access";
-  if (e.status === 422) return flatten422(e.detail) ?? fallback;
+  if (e.status === 422) return flatten422(e.detail) ?? text ?? fallback;
   return text ?? fallback;
 }
 
