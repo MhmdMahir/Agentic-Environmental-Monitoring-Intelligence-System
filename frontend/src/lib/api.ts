@@ -51,16 +51,3 @@ export const api = {
   // Raw Response for streaming (/chat/stream). Still throws ApiError on a non-OK status.
   stream: (url: string, body?: unknown) => request("POST", url, body),
 };
-
-// --- Temporary: old Response-returning client. Each feature task migrates off it; Task 6 deletes it. ---
-export const apiRaw = {
-  get: (url: string) => fetch(url, init("GET")),
-  post: (url: string, body?: unknown) => fetch(url, init("POST", body)),
-  put: (url: string, body?: unknown) => fetch(url, init("PUT", body)),
-  del: (url: string) => fetch(url, init("DELETE")),
-};
-
-export const errorDetail = async (r: Response, fallback: string) => {
-  const d = (await r.json().catch(() => ({}))).detail;
-  return typeof d === "string" ? d : fallback;
-};
