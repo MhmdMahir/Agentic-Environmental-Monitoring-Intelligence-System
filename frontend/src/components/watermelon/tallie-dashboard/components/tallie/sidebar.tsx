@@ -1,13 +1,10 @@
 import {
-  BookOpenIcon,
   CreditCardIcon,
   LogOutIcon,
-  MessageCircleIcon,
   SettingsIcon,
   UserIcon as LucideUserIcon,
 } from "lucide-react";
 import {
-  QuestionIcon,
   SidebarCollapseIcon,
   ToggleIcon,
   UserIcon,
@@ -82,56 +79,6 @@ function NavItem({ item }: { item: NavigationItem }) {
         ) : null}
       </DashboardLink>
     </SidebarMenuButton>
-  );
-}
-
-function HelpItem() {
-  return (
-    <SidebarMenuItem>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          type="button"
-          className={cn(dropdownTriggerClassName, menuButtonClassName)}
-          aria-label="Help"
-        >
-          <QuestionIcon />
-          <span>Help</span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="top"
-          align="start"
-          className="tallie-dashboard w-56"
-        >
-          <DropdownMenuLabel className="font-normal">
-            <p className="text-sm font-medium text-foreground">Need help?</p>
-            <p>Guides, docs, and support for AEM.</p>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem asChild>
-              <a
-                href="https://docs.tallie.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BookOpenIcon />
-                Documentation
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a
-                href="https://tallie.com/support"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageCircleIcon />
-                Contact support
-              </a>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SidebarMenuItem>
   );
 }
 
@@ -295,7 +242,6 @@ export function DashboardSidebar() {
 
       <SidebarFooter className="border-t border-sidebar-border px-3 py-3">
         <SidebarMenu className="gap-2">
-          <HelpItem />
           <DarkModeItem />
           <ProfileItem />
         </SidebarMenu>
