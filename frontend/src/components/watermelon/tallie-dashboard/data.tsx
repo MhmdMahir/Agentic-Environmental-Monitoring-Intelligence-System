@@ -2,7 +2,6 @@ import type { ComponentType, SVGProps } from "react";
 import { Database } from "lucide-react";
 import {
   CheckCircleIcon,
-  ClockIcon,
   FadersHorizontalIcon,
   FolderIcon,
   GearIcon,
@@ -35,7 +34,6 @@ export const navigationGroups: NavigationGroup[] = [
     label: "Main",
     items: [
       { name: "Dashboard", href: "/", icon: HomeIcon },
-      { name: "Recharts Test", href: "/recharts-test", icon: ClockIcon },
       {
         name: "Sensors",
         href: "/sensors",
