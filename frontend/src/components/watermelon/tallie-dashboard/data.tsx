@@ -63,6 +63,7 @@ export const currentUser = {
   name: "Alex Morgan",
   email: "alex@aem.com",
   company: "AEM",
+  isAdmin: false, // set from /auth/me in App.tsx
   permissions: [] as string[], // set from /auth/me in App.tsx
   initials: "AM",
   avatar: `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent("Alex Morgan")}`,

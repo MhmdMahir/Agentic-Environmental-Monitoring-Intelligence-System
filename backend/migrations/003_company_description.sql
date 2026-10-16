@@ -1,0 +1,5 @@
+BEGIN;
+
+ALTER TABLE company ADD COLUMN description TEXT;
+
+COMMIT;

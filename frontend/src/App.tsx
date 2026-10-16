@@ -16,7 +16,7 @@ function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((u) => {
         // ponytail: mutates the dashboard's mock user; swap for a context/prop if more fields are needed
-        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org, permissions: u.permissions })
+        if (u) Object.assign(currentUser, { name: u.name, email: u.email ?? '', company: u.org, isAdmin: u.isAdmin, permissions: u.permissions })
         setUser(u)
       })
       .finally(() => setLoading(false))
