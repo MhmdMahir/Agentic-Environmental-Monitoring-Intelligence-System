@@ -70,7 +70,26 @@ services:
     volumes:
       - ./mlflow-data:/mlflow
 
+  # Apache Airflow (dev: `standalone` = SQLite + all components in one container). UI: http://localhost:8088
+  # No login (ALL_ADMINS). DAGs go in ./airflow/dags. Switch to Postgres + LocalExecutor before any shared/prod use.
+  airflow:
+    image: apache/airflow:3.1.0
+    container_name: airflow
+    restart: unless-stopped
+    command: standalone
+    ports:
+      - "8088:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    volumes:
+      - airflow-home:/opt/airflow
+      - ./airflow/dags:/opt/airflow/dags
+
 networks:
   casdoor-network:
     driver: bridge
 
+
+volumes:
+  airflow-home:
