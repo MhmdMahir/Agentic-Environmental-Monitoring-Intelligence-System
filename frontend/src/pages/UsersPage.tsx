@@ -22,7 +22,7 @@ const json = (method: string, body: unknown) => ({
 });
 
 // Column headers / toasts; anything not listed shows its raw name.
-const FEATURE_LABELS: Record<string, string> = { users: "Users & Access" };
+const FEATURE_LABELS: Record<string, string> = { users: "Team" };
 const featureLabel = (f: string) => FEATURE_LABELS[f] ?? f;
 
 const selectClassName =
