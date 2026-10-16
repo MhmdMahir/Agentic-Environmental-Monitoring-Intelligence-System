@@ -12,7 +12,6 @@ import {
   ShieldCheckIcon,
   SpinnerGapIcon,
   StatusWarningIcon,
-  UserIcon,
   UsersIcon,
 } from "./components/tallie/icons";
 
@@ -42,7 +41,6 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/sensors",
         icon: Database,
       },
-      { name: "Users & Access", href: "/users", icon: UserIcon, permission: "users" },
     ],
   },
   {
@@ -57,7 +55,7 @@ export const navigationGroups: NavigationGroup[] = [
     label: "System",
     items: [
       { name: "Integrations", href: "/integrations", icon: LinkIcon },
-      { name: "Team", href: "/team", icon: UsersIcon },
+      { name: "Team", href: "/team", icon: UsersIcon, permission: "users" },
       { name: "Settings", href: "/settings", icon: GearIcon },
     ],
   },

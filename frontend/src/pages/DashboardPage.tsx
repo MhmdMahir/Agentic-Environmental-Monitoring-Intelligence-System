@@ -439,7 +439,6 @@ const blankRoutes = new Set([
   "/audit-runs",
   "/reports",
   "/integrations",
-  "/team",
   "/settings",
 ]);
 
@@ -449,7 +448,7 @@ function DashboardRoute() {
   const content: ReactNode =
     pathname === "/recharts-test" ? (
       <RechartsTestPage />
-    ) : pathname === "/users" && currentUser.permissions.includes("users") ? (
+    ) : pathname === "/team" && currentUser.permissions.includes("users") ? (
       <UsersPage />
     ) : pathname === "/sensors" ? (
       <SensorsPage />

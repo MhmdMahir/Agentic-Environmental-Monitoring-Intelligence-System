@@ -252,7 +252,7 @@ export default function UsersPage() {
     <div className="flex flex-col gap-10 px-4 py-6 md:px-8 md:py-10">
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-3xl leading-snug tracking-tight">
-          Users & Access
+          Team
         </h1>
         <p className="text-lg text-muted-foreground">
           Invite members and manage their roles and features
