@@ -434,9 +434,10 @@ function DashboardContent() {
 
 const blankRoutes = new Set([
   "/transactions",
-  "/controls",
-  "/audit-runs",
-  "/reports",
+  "/vds",
+  "/model-management",
+  "/model-testing",
+  "/model-deployment",
   "/integrations",
   "/settings",
 ]);

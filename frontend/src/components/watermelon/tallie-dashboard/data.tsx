@@ -8,7 +8,6 @@ import {
   HomeIcon,
   LinkIcon,
   PlayCircleIcon,
-  ShieldCheckIcon,
   SpinnerGapIcon,
   StatusWarningIcon,
   UsersIcon,
@@ -44,9 +43,10 @@ export const navigationGroups: NavigationGroup[] = [
   {
     label: "Workflow",
     items: [
-      { name: "Controls", href: "/controls", icon: ShieldCheckIcon },
-      { name: "Audit Runs", href: "/audit-runs", icon: PlayCircleIcon },
-      { name: "Reports", href: "/reports", icon: FolderIcon },
+      { name: "VDS", href: "/vds", icon: FolderIcon },
+      { name: "Model Management", href: "/model-management", icon: FadersHorizontalIcon },
+      { name: "Model Testing", href: "/model-testing", icon: CheckCircleIcon },
+      { name: "Model Deployment", href: "/model-deployment", icon: PlayCircleIcon },
     ],
   },
   {
