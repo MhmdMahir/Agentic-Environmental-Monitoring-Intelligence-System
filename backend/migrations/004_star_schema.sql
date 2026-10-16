@@ -57,5 +57,6 @@ JOIN analytics.dim_sensor ds ON ds.sensor_id = r.sensor_id;
 CREATE ROLE analytics_reader LOGIN;
 GRANT USAGE ON SCHEMA analytics TO analytics_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO analytics_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA analytics GRANT SELECT ON TABLES TO analytics_reader;
 
 COMMIT;
