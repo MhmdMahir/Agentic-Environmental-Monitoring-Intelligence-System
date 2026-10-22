@@ -98,3 +98,7 @@ Step-by-step guide for beginners: [docs/SETUP.md](docs/SETUP.md).
 ## Code Wiki
 
 Generated overview of the codebase: [Open the wiki](https://gistcdn.githack.com/tzhenyu/c4f93e7ce3a49df09db265e7edc8d9d1/raw/index.html).
+
+## Data Simulation
+
+[Github Link](https://github.com/IBA-Group-IT/IoT-data-simulator)
