@@ -1,6 +1,7 @@
 from functools import cache
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_model_call
 from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
@@ -11,6 +12,16 @@ from src.chatbot.tools import ChatContext, get_database_schema, get_my_profile, 
 
 TOOLS = [get_database_schema, get_my_profile, search_inventory]
 MODEL = chatbot_settings.OPENROUTER_MODEL
+MAX_TURNS = 3  # user turns the model sees; older ones stay saved in Postgres but aren't sent
+
+
+@wrap_model_call
+def last_turns(request, handler):
+    """Send the model only the last MAX_TURNS turns. Cuts at user messages, so a tool call is never split from its result."""
+    starts = [i for i, m in enumerate(request.messages) if m.type == "human"]
+    if len(starts) > MAX_TURNS:
+        request = request.override(messages=request.messages[starts[-MAX_TURNS]:])
+    return handler(request)
 
 
 def make_model(
@@ -41,7 +52,12 @@ def make_model(
 def build_agent(model, system_prompt: str | None, tools: list, checkpointer=None):
     """The agent with no storage choice: get_agent() adds Postgres history, evals pass none."""
     return create_agent(
-        model, tools, system_prompt=system_prompt, context_schema=ChatContext, checkpointer=checkpointer
+        model,
+        tools,
+        system_prompt=system_prompt,
+        context_schema=ChatContext,
+        checkpointer=checkpointer,
+        middleware=[last_turns],
     )
 
 

@@ -1,7 +1,8 @@
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
 
-from src.chatbot.model import TOOLS, build_agent
+from src.chatbot.model import MAX_TURNS, TOOLS, build_agent
 from src.chatbot.tools import ChatContext
 
 SEEN: list = []
@@ -55,3 +56,18 @@ def test_provider_pin_only_applies_to_the_app_model(monkeypatch):
     assert model_module.make_model("google/gemini-3.5-flash-lite")["openrouter_provider"] is None
     monkeypatch.setattr(model_module.chatbot_settings, "OPENROUTER_PROVIDER", "")
     assert model_module.make_model()["openrouter_provider"] is None
+
+
+def test_model_sees_only_the_last_turns_but_history_keeps_all():
+    SEEN.clear()
+    turns = MAX_TURNS + 2
+    agent = build_agent(
+        RecordingModel(messages=iter([AIMessage(f"r{i}") for i in range(turns)])), None, [], InMemorySaver()
+    )
+    config, ctx = {"configurable": {"thread_id": "t"}}, ChatContext(owner="o", name="u")
+    for i in range(turns):
+        agent.invoke({"messages": [("user", f"q{i}")]}, config, context=ctx)
+    sent = SEEN[-1]
+    assert [m.text for m in sent if m.type == "human"] == [f"q{i}" for i in range(turns - MAX_TURNS, turns)]
+    assert sent[0].type == "human"  # starts on a user message, never mid tool call
+    assert len(agent.get_state(config).values["messages"]) == 2 * turns  # nothing deleted from history
