@@ -1,0 +1,185 @@
+# VDS training script
+
+The training half of the Virtual Data Scientist (VDS). You give it a JSON config that says "predict X from Y". It trains a model, tests it on data the model has never seen, and registers it in MLflow for a human to approve or reject.
+
+```
+config.json ──▶ python -m vds.train ──▶ MLflow (http://localhost:5001)
+                     │                    ├─ model            (registered, status=pending_review)
+                     │                    ├─ evaluation.json  (verdict card data)
+                     │                    ├─ backtest.csv     (chart data)
+                     │                    └─ config.json      (what was asked)
+                     ▼
+              CSV file (Postgres later)
+```
+
+Right now it reads a CSV and runs from the command line. FastAPI endpoints, the React pages and Postgres come later; see [Not built yet](#not-built-yet).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `config.py` | Pydantic schema for the config. Rejects bad configs before any training starts. |
+| `train.py` | The pipeline: one function per stage, plus `run()` and the CLI. |
+| `fetch_occupancy.py` | Downloads the UCI Occupancy Detection dataset into `data/vds/occupancy.csv`. |
+| `configs/` | One example config per task type, all for the Occupancy data. |
+| `../requirements-vds.txt` | Dependencies, kept out of the main `requirements.txt`. |
+| `../tests/test_vds_*.py` | Tests. They use a small synthetic dataset (`tests/vds_fixture.py`), so they need no network. |
+
+## Quick start
+
+Run everything from `backend/`.
+
+1. Install dependencies:
+   ```bash
+   uv pip install --python .venv/bin/python -r requirements-vds.txt
+   ```
+2. Start MLflow (from the repo root):
+   ```bash
+   docker compose up -d mlflow
+   ```
+3. Get the test data. It's already committed at `data/vds/occupancy.csv`. To re-download it:
+   ```bash
+   .venv/bin/python -m vds.fetch_occupancy
+   ```
+4. Train a model:
+   ```bash
+   MLFLOW_TRACKING_URI=http://localhost:5001 .venv/bin/python -m vds.train --config vds/configs/occupancy_classification.json
+   ```
+   It prints the MLflow run id when done. With `time_budget_s: 60`, a run takes about a minute.
+5. Open http://localhost:5001:
+   - **Experiments → Default** lists each training run, with its `stage` tag, metrics and files.
+   - **Models** lists the registered models. Each version has `status` and `verdict` tags.
+
+Without `MLFLOW_TRACKING_URI`, MLflow writes to a local `mlflow.db` file in the current folder instead.
+
+## The config
+
+```jsonc
+{
+  "model_name": "occupancy-classifier",       // name in MLflow's model list
+  "task": "classification",                   // "classification" | "regression" | "forecast"
+  "source": {
+    "path": "../data/vds/occupancy.csv",      // relative to where you run the command
+    "time_column": "date",
+    "time_range": null                        // optional {"start": "...", "end": "..."}
+  },
+  "target": "Occupancy",                      // what to predict
+  "features": ["Temperature", "Humidity", "Light", "CO2", "HumidityRatio"],
+  "horizon": null,                            // forecast only: how many rows ahead
+  "split": {"test_ratio": 0.2},               // newest 20% of rows become the test set
+  "training": {
+    "time_budget_s": 60,                      // how long FLAML may search
+    "metric": null,                           // default: macro_f1 (classification), rmse (others)
+    "estimator_list": null                    // default: let FLAML pick, e.g. ["lgbm", "rf"]
+  },
+  "evaluation": {"thresholds": {}},           // e.g. {"rmse": {"max": 50}}
+  "meta": {"prompt": "", "hypothesis": "", "requested_by": "", "org_id": ""}
+}
+```
+
+Only `model_name`, `task`, `source`, `target` and `features` are required. Forecast also requires `horizon`.
+
+Allowed metric names, for both `metric` and `thresholds`:
+- classification: `macro_f1`, `accuracy`
+- regression and forecast: `rmse`, `mae`
+
+To try a new prediction, copy a file from `configs/` and change `target` and `features`. A wrong field fails immediately with a clear message, for example a missing `horizon`, a target listed as a feature, or an unknown metric.
+
+## What happens inside
+
+`run()` in `train.py` performs these stages in order. Before each stage it sets the run's `stage` tag, so a UI can show progress.
+
+| Stage tag | Function | What it does |
+|---|---|---|
+| `extracting` | `extract` | Reads the CSV, keeps the named columns, applies `time_range` and sorts by time |
+| `splitting` | `split` | The oldest rows become train and the newest `test_ratio` becomes test. There is no shuffling, because that would let the model see the future. |
+| `preprocessing` / `training` | `train_tune` | Fits the cleanup steps (`build_preprocessor`) on **train only**, then FLAML searches for the best model within `time_budget_s`. Both are saved together as one sklearn `Pipeline`. |
+| `evaluating` | `evaluate` | Scores the model on the test set and compares it with a simple baseline. Writes `evaluation.json` and `backtest.csv`. |
+| `registering` | `register` | Logs the Pipeline to MLflow and registers it with `status=pending_review` and `verdict=pass\|fail` |
+| `done` | | |
+
+If any stage raises, the run is marked `FAILED` and the error message is saved in the `error` tag.
+
+### Preventing leakage
+
+- **Split before preprocessing.** Cleanup steps learn their values (medians, categories) from training rows only.
+- **FLAML tunes with `split_type="time"`.** Its own validation split would shuffle rows otherwise.
+- **Forecast leaves a gap of `horizon` rows** between train and test, so no training label falls inside the test period.
+
+### Preprocessing (automatic)
+
+- Blank numeric values are filled with the median from the training data.
+- Text columns are filled with their most common value, then one-hot encoded.
+- Non-forecast tasks drop the time column.
+- Forecast tasks turn the time column into hour and day-of-week columns, and add lag features from the target: its value 1, 5 and 15 rows ago, plus a 15-row rolling mean and standard deviation.
+
+## The three task types
+
+| Task | Example | Baseline the model must beat |
+|---|---|---|
+| `classification` | "Is the room occupied?" | Always predict the most common class |
+| `regression` | "What's CO2, given the other sensors?" | Always predict the training mean |
+| `forecast` | "What will the temperature be in 15 minutes?" | "Same as now": the current value |
+
+Forecasting runs as regression on lag features. The label is the target value `horizon` rows in the future.
+
+## The verdict
+
+`evaluation.json` looks like this:
+
+```json
+{
+  "metric": "rmse",
+  "model":    {"rmse": 0.092, "mae": 0.061},
+  "baseline": {"rmse": 0.096, "mae": 0.064},
+  "checks": {"no_nan_predictions": true, "beats_baseline": true, "within_range": true, "thresholds": true},
+  "verdict": "pass"
+}
+```
+
+The verdict is `pass` only when every check is true:
+- **no_nan_predictions:** there are no blank predictions.
+- **beats_baseline:** the model is strictly better than the baseline on the main metric.
+- **within_range:** every prediction lies within the training target's range, widened by 50% on each side. Classification skips this check.
+- **thresholds:** every bound in `evaluation.thresholds` is met.
+
+A model that fails is **still registered**, tagged `verdict=fail`. A human makes the final call.
+
+`backtest.csv` has the columns `time, actual, predicted, baseline`, one row per test point, for plotting.
+
+## Using a trained model
+
+```python
+import mlflow
+import pandas as pd
+
+mlflow.set_tracking_uri("http://localhost:5001")
+pipe = mlflow.sklearn.load_model("models:/occupancy-classifier/1")
+
+rows = pd.DataFrame({
+    "date": pd.to_datetime(["2015-02-10 14:00:00"]),
+    "Temperature": [22.1], "Humidity": [27.0], "Light": [450.0], "CO2": [800.0], "HumidityRatio": [0.0045],
+})
+pipe.predict(rows)  # array([1]) means occupied
+```
+
+Pass raw columns, exactly as they appear in the CSV (time column plus features). The Pipeline applies the same cleanup it learned in training.
+
+**Forecast models** also need the target column. Pass a continuous block of at least 15 recent rows. The prediction on the **last** row is the value `horizon` rows after it. Ignore predictions on earlier rows, because they don't have enough history.
+
+> **Security:** models are saved with cloudpickle (MLflow's default format, skops, can't save FLAML). Loading a cloudpickle file runs code from inside it, so only load models from your own MLflow server.
+
+## Testing
+
+```bash
+.venv/bin/python -m pytest tests/test_vds_config.py tests/test_vds_train.py -q
+```
+
+The tests take about 1 minute. They train real models with a 5-second budget on synthetic data, using a throwaway SQLite MLflow store.
+
+## Not built yet
+
+- Reading from Postgres. Only `extract` will change; the config gets a table name instead of `path`.
+- FastAPI endpoints: train trigger, run and model listing, approve/reject.
+- Launching training as a subprocess from the backend, and cleaning up stale `RUNNING` runs.
+- Concurrency limits and per-org filtering.
