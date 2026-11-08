@@ -6,6 +6,7 @@ from feature_engine.imputation import CategoricalImputer, MeanMedianImputer
 from feature_engine.selection import DropFeatures
 from feature_engine.timeseries.forecasting import LagFeatures, WindowFeatures
 from flaml import AutoML
+from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, root_mean_squared_error
 from sklearn.pipeline import Pipeline
 
 from vds.config import Config
@@ -80,3 +81,45 @@ def train_tune(X: pd.DataFrame, y: pd.Series, config: Config) -> Pipeline:
     if automl.model is None:
         raise RuntimeError("no model trained within time budget")
     return Pipeline(steps + [("model", automl)])
+
+
+METRICS = {
+    "classification": {"macro_f1": lambda a, p: f1_score(a, p, average="macro"), "accuracy": accuracy_score},
+    "regression": {"rmse": root_mean_squared_error, "mae": mean_absolute_error},
+}
+HIGHER_IS_BETTER = {"macro_f1", "accuracy"}
+
+
+def evaluate(pipe, X_test: pd.DataFrame, y_test: pd.Series, y_train: pd.Series,
+             config: Config) -> tuple[dict, pd.DataFrame]:
+    pred = pd.Series(pipe.predict(X_test), index=y_test.index)
+    if config.task == "classification":
+        base = pd.Series(y_train.mode()[0], index=y_test.index)
+    elif config.task == "regression":
+        base = pd.Series(y_train.mean(), index=y_test.index)
+    else:  # forecast: "nothing changes", the value at t
+        base = pd.Series(X_test[config.target].to_numpy(), index=y_test.index)
+
+    fns = METRICS["classification" if config.task == "classification" else "regression"]
+    model = {k: float(f(y_test, pred)) for k, f in fns.items()}
+    baseline = {k: float(f(y_test, base)) for k, f in fns.items()}
+
+    m = config.metric
+    better = model[m] > baseline[m] if m in HIGHER_IS_BETTER else model[m] < baseline[m]
+    if config.task == "classification":
+        in_range = True
+    else:
+        lo, hi = y_train.min(), y_train.max()
+        pad = 0.5 * (hi - lo)
+        in_range = bool(pred.between(lo - pad, hi + pad).all())
+    thresholds_ok = all(
+        name in model and (b.min is None or model[name] >= b.min) and (b.max is None or model[name] <= b.max)
+        for name, b in config.evaluation.thresholds.items()
+    )
+    checks = {"no_nan_predictions": bool(pred.notna().all()), "beats_baseline": bool(better),
+              "within_range": in_range, "thresholds": thresholds_ok}
+    summary = {"metric": m, "model": model, "baseline": baseline, "checks": checks,
+               "verdict": "pass" if all(checks.values()) else "fail"}
+    backtest = pd.DataFrame({"time": X_test[config.source.time_column].to_numpy(), "actual": y_test.to_numpy(),
+                             "predicted": pred.to_numpy(), "baseline": base.to_numpy()})
+    return summary, backtest

@@ -3,7 +3,7 @@ import pytest
 from vds_fixture import make_csv
 
 from vds.config import Config
-from vds.train import extract, make_xy, split, train_tune
+from vds.train import evaluate, extract, make_xy, split, train_tune
 
 TARGET = {"regression": "CO2", "classification": "Occupancy", "forecast": "Temperature"}
 
@@ -62,3 +62,62 @@ def test_pipeline_handles_nan_features(tmp_path):
     X_te = make_xy(te, c)[0].copy()
     X_te.loc[X_te.index[:10], "Humidity"] = None
     assert not pd.isna(pipe.predict(X_te)).any()
+
+
+class Fixed:
+    """Stub pipeline that returns preset predictions."""
+    def __init__(self, pred):
+        self.pred = pred
+
+    def predict(self, X):
+        return pd.Series(self.pred).to_numpy()
+
+
+def _eval_data(task):
+    dates = pd.date_range("2015-02-04", periods=10, freq="1min")
+    if task == "classification":
+        y_train = pd.Series([0, 0, 0, 1, 1, 0, 0, 1, 0, 0])
+        y_test = pd.Series([0] * 10)
+    else:
+        y_train = pd.Series(range(10), dtype=float)
+        y_test = pd.Series([2.0, 8.0] * 5)
+    X_test = pd.DataFrame({"date": dates, "Humidity": 27.0, TARGET[task]: y_test.to_numpy()})
+    return X_test, y_test, y_train
+
+
+def test_evaluate_regression_verdict(tmp_path):
+    X, y, y_tr = _eval_data("regression")
+    s, bt = evaluate(Fixed(y), X, y, y_tr, cfg(tmp_path / "d.csv", "regression"))
+    assert s["verdict"] == "pass" and s["model"]["rmse"] == 0 and s["baseline"]["rmse"] > 0
+    assert list(bt.columns) == ["time", "actual", "predicted", "baseline"] and len(bt) == 10
+
+
+def test_evaluate_fails_when_not_beating_baseline(tmp_path):
+    X, y, y_tr = _eval_data("regression")
+    s, _ = evaluate(Fixed([y_tr.mean()] * 10), X, y, y_tr, cfg(tmp_path / "d.csv", "regression"))
+    assert s["checks"]["beats_baseline"] is False and s["verdict"] == "fail"
+
+
+def test_evaluate_threshold_violation(tmp_path):
+    X, y, y_tr = _eval_data("regression")
+    c = cfg(tmp_path / "d.csv", "regression", evaluation={"thresholds": {"rmse": {"max": -1}}})
+    s, _ = evaluate(Fixed(y), X, y, y_tr, c)
+    assert s["checks"]["thresholds"] is False and s["verdict"] == "fail"
+
+
+def test_evaluate_out_of_range_prediction(tmp_path):
+    X, y, y_tr = _eval_data("regression")
+    s, _ = evaluate(Fixed([1000.0] * 10), X, y, y_tr, cfg(tmp_path / "d.csv", "regression"))
+    assert s["checks"]["within_range"] is False
+
+
+def test_evaluate_single_class_test_set(tmp_path):
+    X, y, y_tr = _eval_data("classification")
+    s, _ = evaluate(Fixed(y), X, y, y_tr, cfg(tmp_path / "d.csv", "classification"))
+    assert 0 <= s["model"]["macro_f1"] <= 1 and s["checks"]["within_range"] is True
+
+
+def test_evaluate_forecast_baseline_is_last_value(tmp_path):
+    X, y, y_tr = _eval_data("forecast")
+    s, bt = evaluate(Fixed(y), X, y, y_tr, cfg(tmp_path / "d.csv", "forecast", horizon=1))
+    assert (bt["baseline"] == X["Temperature"]).all() and s["baseline"]["rmse"] == 0
