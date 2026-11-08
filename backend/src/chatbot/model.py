@@ -43,7 +43,7 @@ def make_model(
         reasoning=reasoning,  # reasoning_details are passed back on later turns by ChatOpenRouter itself
         openrouter_provider=provider,
         max_tokens=None,
-        timeout=None,
+        timeout=60_000,  # milliseconds. None would let a stalled provider hang the chat forever
         max_retries=2,
         api_key=chatbot_settings.OPENROUTER_API_KEY,
     )

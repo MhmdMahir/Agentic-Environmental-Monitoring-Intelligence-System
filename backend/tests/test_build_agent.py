@@ -45,6 +45,7 @@ def test_make_model_maps_thinking_budget_to_reasoning(monkeypatch):
     assert model_module.make_model()["reasoning"] == {"enabled": True}
     assert model_module.make_model(thinking_budget=0)["reasoning"] == {"enabled": False}
     assert model_module.make_model(thinking_budget=512)["reasoning"] == {"max_tokens": 512}
+    assert model_module.make_model()["timeout"] == 60_000  # ChatOpenRouter takes milliseconds
 
 
 def test_provider_pin_only_applies_to_the_app_model(monkeypatch):
