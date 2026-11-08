@@ -30,6 +30,15 @@ def test_chat_uses_per_user_thread(monkeypatch):
     assert agent.seen[1] == {"configurable": {"thread_id": "org/u"}}
 
 
+def test_chat_id_gives_each_page_load_its_own_thread_under_the_user(monkeypatch):
+    agent = FakeAgent()
+    monkeypatch.setattr(chat_router, "_agent", lambda: agent)
+    client.post("/chat", json={"message": "hi", "chat_id": "3f2b-9c"})
+    assert agent.seen[1] == {"configurable": {"thread_id": "org/u/3f2b-9c"}}
+    # Anything that could escape the user's prefix is rejected.
+    assert client.post("/chat", json={"message": "hi", "chat_id": "../other/u"}).status_code == 422
+
+
 class FakeStreamAgent:
     def stream(self, input, config, context, stream_mode, version):
         self.seen = (input, config, stream_mode, version)

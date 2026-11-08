@@ -15,6 +15,8 @@ export function ChatSidebar({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  // New per page load, so a refresh starts a fresh conversation on the server too.
+  const [chatId] = useState(() => crypto.randomUUID());
 
   const send = async (text: string) => {
     text = text.trim();
@@ -36,7 +38,7 @@ export function ChatSidebar({
       const r = await fetch("/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, chat_id: chatId }),
       });
       if (r.status === 401) reply = "Please log in again.";
       else if (r.ok) {
