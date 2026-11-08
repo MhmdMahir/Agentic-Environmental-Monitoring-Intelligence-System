@@ -1,9 +1,9 @@
-"""Retry Gemini calls that fail for reasons that go away: overload (500/503/504) and per-minute limits (429)."""
+"""Retry OpenRouter calls that fail for reasons that go away: overload (500/503/504) and per-minute limits (429)."""
 
 import re
 import time
 
-# ponytail: matches the status code in the error text, because the Google SDK raises different exception
+# ponytail: matches the status code in the error text, because the SDKs raise different exception
 # classes per layer. A stray "500" in an unrelated message would be retried too; harmless, just slower.
 _TRANSIENT = re.compile(r"\b(429|500|503|504)\b")
 _HINT = re.compile(r"retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", re.I)  # "Please retry in 7h36m37.3s"

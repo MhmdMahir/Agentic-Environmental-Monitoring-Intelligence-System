@@ -37,9 +37,21 @@ def test_tools_constant_lists_the_three_chat_tools():
     assert [t.name for t in TOOLS] == ["get_database_schema", "get_my_profile", "search_inventory"]
 
 
-def test_make_model_passes_thinking_budget_through(monkeypatch):
+def test_make_model_maps_thinking_budget_to_reasoning(monkeypatch):
     from src.chatbot import model as model_module
 
-    monkeypatch.setattr(model_module, "ChatGoogleGenerativeAI", lambda **kw: kw)
-    assert model_module.make_model()["thinking_budget"] is None  # default: app behaviour unchanged
-    assert model_module.make_model(thinking_budget=0)["thinking_budget"] == 0
+    monkeypatch.setattr(model_module, "ChatOpenRouter", lambda **kw: kw)
+    assert model_module.make_model()["reasoning"] == {"enabled": True}
+    assert model_module.make_model(thinking_budget=0)["reasoning"] == {"enabled": False}
+    assert model_module.make_model(thinking_budget=512)["reasoning"] == {"max_tokens": 512}
+
+
+def test_provider_pin_only_applies_to_the_app_model(monkeypatch):
+    from src.chatbot import model as model_module
+
+    monkeypatch.setattr(model_module, "ChatOpenRouter", lambda **kw: kw)
+    monkeypatch.setattr(model_module.chatbot_settings, "OPENROUTER_PROVIDER", "a/fp4,b")
+    assert model_module.make_model()["openrouter_provider"] == {"only": ["a/fp4", "b"], "allow_fallbacks": False}
+    assert model_module.make_model("google/gemini-3.5-flash-lite")["openrouter_provider"] is None
+    monkeypatch.setattr(model_module.chatbot_settings, "OPENROUTER_PROVIDER", "")
+    assert model_module.make_model()["openrouter_provider"] is None

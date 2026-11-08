@@ -1,7 +1,7 @@
 """Run the chatbot eval for one variant.   cd backend && python -m evals.run_eval --variant baseline [--limit 2]
 
 Needs: the MLflow server (docker compose up -d mlflow), the dev Postgres and Casdoor, and in backend/.env
-or the shell: GOOGLE_API_KEY, EVAL_OWNER, EVAL_USER (a real Casdoor org and user in the dev DB).
+or the shell: OPENROUTER_API_KEY, EVAL_OWNER, EVAL_USER (a real Casdoor org and user in the dev DB).
 """
 
 import argparse
@@ -18,7 +18,7 @@ MLFLOW_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5001")
 
 
 def missing_config(env: dict, server_up: bool) -> list[str]:
-    problems = [f"{k} is not set" for k in ("GOOGLE_API_KEY", "EVAL_OWNER", "EVAL_USER") if not env.get(k)]
+    problems = [f"{k} is not set" for k in ("OPENROUTER_API_KEY", "EVAL_OWNER", "EVAL_USER") if not env.get(k)]
     if not server_up:
         problems.append(f"MLflow server not reachable at {MLFLOW_URI} (run: docker compose up -d mlflow)")
     return problems
@@ -49,18 +49,18 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--variant", required=True, choices=sorted(VARIANTS))
     parser.add_argument("--limit", type=int, help="only run the first N questions")
-    parser.add_argument("--no-judge", action="store_true", help="skip the Gemini judges: only tool, token and tool-call scores")
+    parser.add_argument("--no-judge", action="store_true", help="skip the LLM judges: only tool, token and tool-call scores")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be 1 or more")
 
     from src.chatbot.config import chatbot_settings  # reads backend/.env
 
-    env = {**os.environ, "GOOGLE_API_KEY": chatbot_settings.GOOGLE_API_KEY}
+    env = {**os.environ, "OPENROUTER_API_KEY": chatbot_settings.OPENROUTER_API_KEY}
     problems = missing_config(env, _server_up())
     if problems:
         sys.exit("Cannot start:\n- " + "\n- ".join(problems))
-    os.environ["GEMINI_API_KEY"] = chatbot_settings.GOOGLE_API_KEY  # the MLflow "gemini:/" judge reads this
+    os.environ["OPENROUTER_API_KEY"] = chatbot_settings.OPENROUTER_API_KEY  # the MLflow "openrouter:/" judge reads this
 
     import mlflow
     from evals.scorers import COST_SCORERS, SCORERS

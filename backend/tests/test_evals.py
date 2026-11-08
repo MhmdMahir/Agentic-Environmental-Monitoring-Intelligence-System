@@ -39,11 +39,11 @@ def test_check_tools():
 def test_missing_config_names_every_problem():
     from evals.run_eval import missing_config
 
-    ok = {"GOOGLE_API_KEY": "k", "EVAL_OWNER": "acme", "EVAL_USER": "bob"}
+    ok = {"OPENROUTER_API_KEY": "k", "EVAL_OWNER": "acme", "EVAL_USER": "bob"}
     assert missing_config(ok, server_up=True) == []
-    bad = missing_config({"GOOGLE_API_KEY": "", "EVAL_OWNER": "acme"}, server_up=False)
+    bad = missing_config({"OPENROUTER_API_KEY": "", "EVAL_OWNER": "acme"}, server_up=False)
     assert len(bad) == 3
-    assert any("GOOGLE_API_KEY" in b for b in bad)
+    assert any("OPENROUTER_API_KEY" in b for b in bad)
     assert any("EVAL_USER" in b for b in bad)
     assert any("MLflow" in b for b in bad)
 

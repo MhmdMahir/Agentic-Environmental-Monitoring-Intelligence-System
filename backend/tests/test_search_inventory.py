@@ -196,7 +196,7 @@ def test_blank_query_lists_all_active_inventory_of_this_company_only():
 def test_tool_is_registered_on_agent(monkeypatch):
     captured = {}
     monkeypatch.setattr(model, "create_agent", lambda llm, tools, **kw: captured.setdefault("tools", tools))
-    monkeypatch.setattr(model, "ChatGoogleGenerativeAI", lambda **kw: None)
+    monkeypatch.setattr(model, "ChatOpenRouter", lambda **kw: None)
     monkeypatch.setattr(model, "ConnectionPool", lambda *a, **kw: None)
     monkeypatch.setattr(model, "PostgresSaver", lambda pool: type("S", (), {"setup": lambda self: None})())
     model.get_agent.cache_clear()

@@ -17,7 +17,7 @@ To run the project, follow [docs/SETUP.md](docs/SETUP.md). This file explains th
 | Users & Access (invite, roles, features, suspend, delete) | Done |
 | Change own password | Done |
 | Inventory CRUD: locations, devices, sensors (Sensors page) | Done |
-| AI chatbot (Gemini) with chat history, streaming, and inventory search | Done |
+| AI chatbot (OpenRouter) with chat history, streaming, and inventory search | Done |
 | Landing page (`/`) | Done |
 | Main dashboard page | **Mock data.** It is a UI template ("Three-Way Match Audit"), not real sensor data |
 | Sensor readings (ingestion, charts, history) | **Not built.** The `sensor_reading` table exists but nothing writes or reads it |
@@ -29,8 +29,8 @@ To run the project, follow [docs/SETUP.md](docs/SETUP.md). This file explains th
  Browser ──► Frontend (Vite, :5173) ──proxy──► Backend (FastAPI, :8080)
                                                   │        │        │
                                                   ▼        ▼        ▼
-                                              Casdoor   Postgres   Gemini API
-                                              (:8000)   (:5432)    (Google)
+                                              Casdoor   Postgres   OpenRouter
+                                              (:8000)   (:5432)    (API)
 ```
 
 | Part | Tech | What it does |
@@ -39,7 +39,7 @@ To run the project, follow [docs/SETUP.md](docs/SETUP.md). This file explains th
 | Backend | Python, FastAPI | API. Checks who you are, enforces permissions, talks to everything else |
 | Casdoor | Docker image `casbin/casdoor` | Login system. Stores users, passwords, organizations, roles |
 | Postgres | Docker image `postgres:17` | Stores app data (companies, locations, devices, sensors) and chat history. Casdoor also uses this server, in its own database |
-| Gemini | Google API | The language model behind the chatbot |
+| OpenRouter | LLM API | Routes the chatbot to its model (`z-ai/glm-5.3-flash`) |
 
 ---
 
@@ -53,7 +53,7 @@ backend/
     auth/            Login, logout, "who am I", change password.
     admin/           Users & Access: invite, roles, features, suspend, delete. Permission rules live here.
     inventory/       Locations / devices / sensors CRUD.
-    chatbot/         Gemini agent, its tools, the /chat endpoints.
+    chatbot/         LLM agent, its tools, the /chat endpoints.
   migrations/        SQL files for the app database (run by hand).
   tests/             pytest tests.
   .env.example       Template for backend/.env.
@@ -182,7 +182,7 @@ How it works:
 ### 5.4 `chatbot/` — the AI assistant
 Files: [model.py](backend/src/chatbot/model.py) (agent), [tools.py](backend/src/chatbot/tools.py) (what the AI can do), [router.py](backend/src/chatbot/router.py) (HTTP), [config.py](backend/src/chatbot/config.py).
 
-**Stack:** LangChain `create_agent` + Google Gemini (`ChatGoogleGenerativeAI`, model name set in `model.py`) + LangGraph Postgres checkpointer.
+**Stack:** LangChain `create_agent` + OpenRouter (`ChatOpenRouter`; model, provider pin and reasoning set in `model.py`) + LangGraph Postgres checkpointer.
 
 **Endpoints** (both need the `chatbot` permission, body `{"message": "..."}`, 1 to 4000 chars):
 
@@ -195,7 +195,7 @@ Files: [model.py](backend/src/chatbot/model.py) (agent), [tools.py](backend/src/
 
 **Streaming detail:** the raw stream also contains tool results (raw JSON). `chat_stream` filters to `AIMessage` text only, so users never see tool output.
 
-**Lazy loading:** `_agent()` imports `model.py` only on the first request. So the app can boot (and tests can run) without `GOOGLE_API_KEY` or a database.
+**Lazy loading:** `_agent()` imports `model.py` only on the first request. So the app can boot (and tests can run) without `OPENROUTER_API_KEY` or a database.
 
 **The three tools** the AI can call:
 
@@ -220,7 +220,9 @@ Settings classes use `pydantic-settings` and read `backend/.env`. Missing requir
 | `CASDOOR_ENDPOINT`, `CASDOOR_CLIENT_ID`, `CASDOOR_CLIENT_SECRET`, `CASDOOR_ORG`, `CASDOOR_APP`, `REDIRECT_URI` | Login (all required except `REDIRECT_URI`) |
 | `SMTP_HOST/PORT/USER/PASS/FROM` | Invite emails |
 | `DATABASE_URL` | Inventory + chatbot. **Required** |
-| `GOOGLE_API_KEY` | Chatbot (get one at https://aistudio.google.com/apikey) |
+| `OPENROUTER_API_KEY` | Chatbot and evals (get one at https://openrouter.ai/keys) |
+| `OPENROUTER_MODEL`, `OPENROUTER_PROVIDER` | Chatbot model and the providers it is pinned to (comma-separated, no fallbacks; empty = OpenRouter routes). Defaults: `z-ai/glm-5.3-flash`, `open-inference/fp4` |
+| `MLFLOW_TRACKING_URI` | Optional. Traces every chatbot run to the MLflow experiment `chatbot` (dev: `http://localhost:5001`). Unset = no tracing |
 
 ---
 
@@ -322,7 +324,7 @@ The frontend has no tests. `npm run lint` (oxlint) and `npm run build` (type-che
    `psql "$DATABASE_URL" -f backend/migrations/001_init.sql` then `002_company_casdoor_org.sql`, `003_company_description.sql` and `004_star_schema.sql`.
 3. **Insert a company row for your Casdoor org**, otherwise the Sensors page returns 403 "No company for this org":
    `INSERT INTO company (company_name, casdoor_org) VALUES ('My Co', '<your Casdoor org name>');`
-4. **Set `GOOGLE_API_KEY`** in `backend/.env` for the chatbot.
+4. **Set `OPENROUTER_API_KEY`** in `backend/.env` for the chatbot.
 5. **Make yourself an admin** in Casdoor (user's `isAdmin` flag) to see Sensors and manage users.
 6. The `.env` and `conf/app.conf` files are git-ignored. Never commit them. The dev Postgres password in `docker-compose.yml` is for local use only.
 

@@ -14,7 +14,7 @@ class ChatIn(BaseModel):
 
 
 def _agent():
-    # Imported lazily: the agent needs GOOGLE_API_KEY and Postgres, which shouldn't be required just to boot the app.
+    # Imported lazily: the agent needs OPENROUTER_API_KEY and Postgres, which shouldn't be required just to boot the app.
     from src.chatbot.model import get_agent
 
     return get_agent()

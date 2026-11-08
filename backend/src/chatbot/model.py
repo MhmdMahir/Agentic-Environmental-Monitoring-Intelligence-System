@@ -1,7 +1,7 @@
 from functools import cache
 
 from langchain.agents import create_agent
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -10,20 +10,31 @@ from src.chatbot.config import chatbot_settings
 from src.chatbot.tools import ChatContext, get_database_schema, get_my_profile, search_inventory
 
 TOOLS = [get_database_schema, get_my_profile, search_inventory]
+MODEL = chatbot_settings.OPENROUTER_MODEL
 
 
 def make_model(
-    name: str = "gemini-3.7-flash", temperature: float = 1.0, thinking_budget: int | None = None
-) -> ChatGoogleGenerativeAI:
-    """Gemini chat model. Shared by the app and the evals so both use the same settings."""
-    return ChatGoogleGenerativeAI(
+    name: str = MODEL, temperature: float = 1.0, thinking_budget: int | None = None
+) -> ChatOpenRouter:
+    """Chat model via OpenRouter ("provider/model" names). Shared by the app and the evals so both use the same settings."""
+    if thinking_budget is None:
+        reasoning = {"enabled": True}  # model picks how much to think
+    elif thinking_budget == 0:
+        reasoning = {"enabled": False}
+    else:
+        reasoning = {"max_tokens": thinking_budget}
+    pinned = chatbot_settings.OPENROUTER_PROVIDER
+    # The pin only applies to the app's model: other models (eval variants, judge) aren't served by that provider.
+    provider = {"only": pinned.split(","), "allow_fallbacks": False} if pinned and name == MODEL else None
+    return ChatOpenRouter(
         model=name,
-        temperature=temperature,  # Gemini 3.0+ defaults to 1.0
-        thinking_budget=thinking_budget,  # None = Gemini's default thinking; 0 = off
+        temperature=temperature,
+        reasoning=reasoning,  # reasoning_details are passed back on later turns by ChatOpenRouter itself
+        openrouter_provider=provider,
         max_tokens=None,
         timeout=None,
         max_retries=2,
-        api_key=chatbot_settings.GOOGLE_API_KEY,
+        api_key=chatbot_settings.OPENROUTER_API_KEY,
     )
 
 
