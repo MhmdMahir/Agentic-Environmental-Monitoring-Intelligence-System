@@ -29,3 +29,13 @@ def test_target_not_in_features():
 @pytest.mark.parametrize("name", ["classification", "regression", "forecast"])
 def test_example_configs_load(name):
     load_config(f"vds/configs/occupancy_{name}.json")
+
+
+def test_unknown_metric_rejected():
+    with pytest.raises(pydantic.ValidationError):
+        Config(**{**BASE, "training": {"metric": "r2"}})
+
+
+def test_unknown_threshold_metric_rejected():
+    with pytest.raises(pydantic.ValidationError):
+        Config(**{**BASE, "evaluation": {"thresholds": {"macro_f1": {"min": 0.5}}}})

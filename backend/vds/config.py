@@ -6,6 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 DEFAULT_METRIC = {"classification": "macro_f1", "regression": "rmse", "forecast": "rmse"}
+# Metrics vds.train computes per task; config metric and thresholds must name one of these.
+METRIC_NAMES = {"classification": {"macro_f1", "accuracy"}, "regression": {"rmse", "mae"},
+                "forecast": {"rmse", "mae"}}
 
 
 class TimeRange(BaseModel):
@@ -64,6 +67,10 @@ class Config(BaseModel):
             raise ValueError("forecast task requires horizon")
         if self.target in self.features:
             raise ValueError("target must not be listed in features")
+        allowed = METRIC_NAMES[self.task]
+        unknown = ({self.training.metric} - {None}) | set(self.evaluation.thresholds)
+        if unknown - allowed:
+            raise ValueError(f"unknown metric(s) {sorted(unknown - allowed)} for {self.task}; use {sorted(allowed)}")
         return self
 
     @property

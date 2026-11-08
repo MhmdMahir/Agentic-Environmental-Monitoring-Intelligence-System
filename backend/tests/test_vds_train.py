@@ -130,6 +130,8 @@ def mlflow_tmp(tmp_path, monkeypatch):
     uri = f"sqlite:///{tmp_path}/mlflow.db"
     monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
     mlflow.set_tracking_uri(uri)
+    # sqlite store defaults artifacts to ./mlruns in the cwd; keep them in tmp_path instead
+    mlflow.set_experiment(experiment_id=mlflow.create_experiment("vds-test", artifact_location=tmp_path.as_uri()))
     yield uri
 
 
@@ -156,3 +158,18 @@ def test_run_failure_sets_error_tag(tmp_path, mlflow_tmp):
         run(cfg(tmp_path / "missing.csv", "regression"))
     r = mlflow.search_runs(search_all_experiments=True, output_format="list")[0]
     assert r.info.status == "FAILED" and "missing.csv" in r.data.tags["error"]
+
+
+def test_evaluate_forecast_scores_only_rows_with_labels_using_history(tmp_path):
+    # X_test carries 5 leading history rows so lags are real; only the last len(y) rows are scored.
+    X, y, y_tr = _eval_data("forecast")
+    hist = X.iloc[:5].assign(date=X["date"].iloc[0] - pd.Timedelta("5min"))
+    X_ctx = pd.concat([hist, X], ignore_index=True)
+
+    class Echo:  # predicts each row's own target value, so preds align with X_ctx rows
+        def predict(self, X):
+            return X["Temperature"].to_numpy()
+
+    s, bt = evaluate(Echo(), X_ctx, y, y_tr, cfg(tmp_path / "d.csv", "forecast", horizon=1))
+    assert len(bt) == 10 and (bt["time"] == X["date"]).all()
+    assert (bt["baseline"] == X["Temperature"].to_numpy()).all()

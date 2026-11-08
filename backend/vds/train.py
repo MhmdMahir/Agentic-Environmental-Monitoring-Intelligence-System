@@ -46,6 +46,8 @@ def split(df: pd.DataFrame, config: Config) -> tuple[pd.DataFrame, pd.DataFrame]
     gap = config.horizon if config.task == "forecast" else 0
     return df.iloc[: len(df) - n_test - gap], df.iloc[len(df) - n_test:]
 
+HISTORY = 15  # rows of past target values the forecast features need (largest lag / window)
+
 
 def make_xy(df: pd.DataFrame, config: Config) -> tuple[pd.DataFrame, pd.Series]:
     t = config.source.time_column
@@ -61,8 +63,8 @@ def build_preprocessor(config: Config, X: pd.DataFrame) -> list[tuple[str, objec
     t = config.source.time_column
     if config.task == "forecast":
         steps = [
-            ("lags", LagFeatures(variables=[config.target], periods=[1, 5, 15], missing_values="ignore")),
-            ("windows", WindowFeatures(variables=[config.target], window=[15], functions=["mean", "std"],
+            ("lags", LagFeatures(variables=[config.target], periods=[1, 5, HISTORY], missing_values="ignore")),
+            ("windows", WindowFeatures(variables=[config.target], window=[HISTORY], functions=["mean", "std"],
                                        missing_values="ignore")),
             ("datetime", DatetimeFeatures(variables=[t], features_to_extract=["hour", "day_of_week"],
                                           drop_original=True)),
@@ -109,7 +111,9 @@ HIGHER_IS_BETTER = {"macro_f1", "accuracy"}
 
 def evaluate(pipe, X_test: pd.DataFrame, y_test: pd.Series, y_train: pd.Series,
              config: Config) -> tuple[dict, pd.DataFrame]:
-    pred = pd.Series(pipe.predict(X_test), index=y_test.index)
+    # X_test may start with extra history rows (forecast lags); score only the last len(y_test).
+    pred = pd.Series(pipe.predict(X_test)[-len(y_test):], index=y_test.index)
+    X_test = X_test.iloc[-len(y_test):]
     if config.task == "classification":
         base = pd.Series(y_train.mode()[0], index=y_test.index)
     elif config.task == "regression":
@@ -171,6 +175,8 @@ def run(config: Config) -> str:
             train, test = split(df, config)
             X_train, y_train = make_xy(train, config)
             X_test, y_test = make_xy(test, config)
+            if config.task == "forecast":  # give the first test rows their real lag history
+                X_test = make_xy(df.loc[test.index[0] - HISTORY:], config)[0]
             stage("preprocessing")  # fitted inside train_tune, before FLAML sees the data
             stage("training")
             pipe = train_tune(X_train, y_train, config)
