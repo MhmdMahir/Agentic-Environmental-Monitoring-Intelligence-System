@@ -184,14 +184,20 @@ Files: [model.py](backend/src/chatbot/model.py) (agent), [tools.py](backend/src/
 
 **Stack:** LangChain `create_agent` + OpenRouter (`ChatOpenRouter`; model, provider pin and reasoning set in `model.py`) + LangGraph Postgres checkpointer.
 
-**Endpoints** (both need the `chatbot` permission, body `{"message": "..."}`, 1 to 4000 chars):
+**Endpoints** (both need the `chatbot` permission, body `{"message": "...", "chat_id": "..."}`; message 1 to 4000 chars, `chat_id` optional, up to 64 letters, digits, `_` or `-`):
 
 | Route | Returns |
 |-------|---------|
 | `POST /chat` | Waits for the whole answer, returns `{"reply": "..."}` |
 | `POST /chat/stream` | Streams plain text as the model writes it. **The website uses this one** |
 
-**Chat memory:** each user has one conversation. The `thread_id` is `"<org>/<username>"`. The Postgres checkpointer ([`PostgresSaver`](backend/src/chatbot/model.py)) saves every turn, so history survives restarts and the model "remembers" earlier messages. `checkpointer.setup()` creates its own tables on first run.
+**Chat memory:**
+- **One conversation per page load.** The sidebar makes a random `chat_id` when the page loads and sends it with every message. The `thread_id` is `"<org>/<username>/<chat_id>"`, so a refresh or a new tab starts an empty chat. The user prefix means a `chat_id` can never reach another user's history. A request with no `chat_id` uses the older single thread `"<org>/<username>"`.
+- **Everything is saved.** The Postgres checkpointer ([`PostgresSaver`](backend/src/chatbot/model.py)) stores every message of every chat, and history survives restarts. `checkpointer.setup()` creates its own tables on first run. Old chats are never deleted, and the UI cannot reopen them.
+- **The model sees only the last 3 turns.** The `last_turns` middleware in `model.py` trims each request to start at the 3rd-most-recent user message (`MAX_TURNS = 3`). A turn is a user message plus everything after it: tool calls, tool results, reply. Cutting only at user messages keeps a tool call with its result, which the API requires. Only the request is trimmed; the saved history stays whole.
+- **Example:** in one page load, by message 5 the model no longer sees messages 1 and 2. After a refresh, message 6 starts a fresh chat.
+
+**Tracing:** with `MLFLOW_TRACKING_URI` set, [main.py](backend/src/main.py) turns on `mlflow.langchain.autolog()`. Every chat run becomes a trace in the MLflow experiment `chatbot` (UI: http://localhost:5001, Experiments → chatbot → Traces). Each trace has spans for the agent, each model call and each tool call. The `ChatOpenRouter` span's inputs show exactly what the model was sent, after trimming. If the URI is set but MLflow is down, app startup hangs while MLflow retries.
 
 **Streaming detail:** the raw stream also contains tool results (raw JSON). `chat_stream` filters to `AIMessage` text only, so users never see tool output.
 
@@ -287,7 +293,7 @@ Stack: React 19, TypeScript, Vite, Tailwind CSS 4, react-router, Radix/shadcn co
 - Only **one request at a time** (`busy` flag). Each PUT replaces the whole feature list, so overlapping clicks would overwrite each other.
 
 ### 7.6 Chat sidebar
-[chat-sidebar.tsx](frontend/src/components/watermelon/tallie-dashboard/components/tallie/chat-sidebar.tsx) uses the `Chat` UI kit in `components/ui/`. Sending does `fetch('/chat/stream')` and reads the response body chunk by chunk, updating the assistant bubble as text arrives. A typing indicator shows until the first chunk. On 401 it says "Please log in again." Replies render as markdown. The sidebar shows only what happened in this browser session. The server remembers the full history, but the UI does not reload it yet.
+[chat-sidebar.tsx](frontend/src/components/watermelon/tallie-dashboard/components/tallie/chat-sidebar.tsx) uses the `Chat` UI kit in `components/ui/`. Sending does `fetch('/chat/stream')` and reads the response body chunk by chunk, updating the assistant bubble as text arrives. A typing indicator shows until the first chunk. On 401 it says "Please log in again." Replies render as markdown. Each page load gets its own `chat_id` (`crypto.randomUUID()`), so the sidebar and the server agree: a refresh is a new, empty chat.
 
 ### 7.7 Other
 - [AccountPage](frontend/src/pages/AccountPage.tsx) and [ResetPassword](frontend/src/ResetPassword.tsx): profile info plus the change-password form (`POST /auth/password`).
@@ -303,7 +309,8 @@ Run from `backend/`: `pytest`
 | File | Covers | Needs a real DB? |
 |------|--------|-----------------|
 | `test_admin.py` | Permission deps, role/feature diffing, all `/admin` routes, invite email | No (fake Casdoor) |
-| `test_chat.py` | Chat endpoints, per-user thread, stream filtering, permissions, profile tool | No (fake agent) |
+| `test_chat.py` | Chat endpoints, per-user and per-`chat_id` threads, stream filtering, permissions, profile tool | No (fake agent) |
+| `test_build_agent.py` | System prompt, OpenRouter model settings (reasoning, provider pin), last-3-turns trimming | No (fake model) |
 | `test_me.py`, `test_password.py` | `/auth/me`, change password | No |
 | `test_inventory.py` | Full CRUD, cross-company isolation, validation | **Yes** |
 | `test_search_inventory.py` | The `search_inventory` tool | **Yes** |
@@ -351,7 +358,7 @@ The frontend has no tests. `npm run lint` (oxlint) and `npm run build` (type-che
 - A suspended user's existing token works until it expires.
 - Org display names are cached forever per backend process (`lru_cache`). Restart after renaming an org in Casdoor.
 - No sensor reading ingestion, charts, or alerts yet. The main dashboard is template mock data.
-- Chat history is saved server-side but not reloaded in the UI.
+- Old chats are saved server-side but cannot be reopened in the UI, and nothing ever deletes them.
 - Migrations are manual. There is no seed data script.
 - Chatbot inventory search filters in Python, not SQL.
 - Look for `ponytail:` comments in the code. They mark deliberate shortcuts and say how to upgrade them.
