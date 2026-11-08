@@ -1,0 +1,46 @@
+1794165413: mosquitto version 2.1.2 starting
+1794165413: Config loaded from /mosquitto/config/mosquitto.conf.
+1794165413: Bridge support available.
+1794165413: Persistence support available.
+1794165413: TLS support available.
+1794165413: TLS-PSK support available.
+1794165413: Websockets support available.
+1794165413: Opening ipv4 listen socket on port 1883.
+1794165413: Opening ipv6 listen socket on port 1883.
+1794165413: Opening ipv4 listen socket on port 9001.
+1794165413: Opening ipv6 listen socket on port 9001.
+1794165413: mosquitto version 2.1.2 running
+1794165526: New connection from ::1:44434 on port 1883.
+1794165526: New client connected from ::1:44434 as auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242 (p4, c1, k60).
+1794165526: No will message specified.
+1794165526: Sending CONNACK to auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242 (0, 0)
+1794165526: Received SUBSCRIBE from auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242
+1794165526: 	armstrong/test (QoS 0)
+1794165526: auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242 0 armstrong/test
+1794165526: Sending SUBACK to auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242
+1794165538: New connection from ::1:57572 on port 1883.
+1794165538: New client connected from ::1:57572 as auto-1CA1E6E7-D1F9-2F07-3496-D53375DB31FD (p4, c1, k60).
+1794165538: No will message specified.
+1794165538: Sending CONNACK to auto-1CA1E6E7-D1F9-2F07-3496-D53375DB31FD (0, 0)
+1794165538: Received PUBLISH from auto-1CA1E6E7-D1F9-2F07-3496-D53375DB31FD (d0, q0, r0, m0, 'armstrong/test', ... (16 bytes))
+1794165538: Sending PUBLISH to auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242 (d0, q0, r0, m0, 'armstrong/test', ... (16 bytes))
+1794165538: Received DISCONNECT from auto-1CA1E6E7-D1F9-2F07-3496-D53375DB31FD
+1794165538: Client auto-1CA1E6E7-D1F9-2F07-3496-D53375DB31FD [::1:57572] disconnected.
+1794165586: Received PINGREQ from auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242
+1794165586: Sending PINGRESP to auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242
+1794165613: Received DISCONNECT from auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242
+1794165613: Client auto-582CCCE2-D4A0-9E1A-5EEF-B084A8431242 [::1:44434] disconnected.
+1794165634: mosquitto version 2.1.2 terminating
+1794165634: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794165643: mosquitto version 2.1.2 starting
+1794165643: Config loaded from /mosquitto/config/mosquitto.conf.
+1794165643: Bridge support available.
+1794165643: Persistence support available.
+1794165643: TLS support available.
+1794165643: TLS-PSK support available.
+1794165643: Websockets support available.
+1794165643: Opening ipv4 listen socket on port 1883.
+1794165643: Opening ipv6 listen socket on port 1883.
+1794165643: Opening ipv4 listen socket on port 9001.
+1794165643: Opening ipv6 listen socket on port 9001.
+1794165643: mosquitto version 2.1.2 running

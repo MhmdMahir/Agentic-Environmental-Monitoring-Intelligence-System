@@ -70,7 +70,27 @@ services:
     volumes:
       - ./mlflow-data:/mlflow
 
+  # MQTT Broker - Eclipse Mosquitto
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: mosquitto
+    restart: unless-stopped
+
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+
+    networks:
+      - casdoor-network
+
 networks:
   casdoor-network:
     driver: bridge
+
+
 
