@@ -1,0 +1,11 @@
+{
+  "model_name": "co2-regressor",
+  "task": "regression",
+  "source": {"path": "../data/vds/occupancy.csv", "time_column": "date"},
+  "target": "CO2",
+  "features": ["Temperature", "Humidity", "Light", "HumidityRatio", "Occupancy"],
+  "horizon": null,
+  "split": {"test_ratio": 0.2},
+  "training": {"time_budget_s": 60},
+  "meta": {"prompt": "Estimate CO2 from the other room sensors"}
+}

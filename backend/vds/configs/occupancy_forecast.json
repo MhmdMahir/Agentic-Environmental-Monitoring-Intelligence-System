@@ -1,0 +1,11 @@
+{
+  "model_name": "temperature-forecaster",
+  "task": "forecast",
+  "source": {"path": "../data/vds/occupancy.csv", "time_column": "date"},
+  "target": "Temperature",
+  "features": ["Humidity", "Light", "CO2", "HumidityRatio", "Occupancy"],
+  "horizon": 15,
+  "split": {"test_ratio": 0.2},
+  "training": {"time_budget_s": 60},
+  "meta": {"prompt": "Forecast room temperature 15 minutes ahead"}
+}

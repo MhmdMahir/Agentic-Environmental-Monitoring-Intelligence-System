@@ -1,0 +1,11 @@
+{
+  "model_name": "occupancy-classifier",
+  "task": "classification",
+  "source": {"path": "../data/vds/occupancy.csv", "time_column": "date"},
+  "target": "Occupancy",
+  "features": ["Temperature", "Humidity", "Light", "CO2", "HumidityRatio"],
+  "horizon": null,
+  "split": {"test_ratio": 0.2},
+  "training": {"time_budget_s": 60},
+  "meta": {"prompt": "Is the room occupied right now?"}
+}
