@@ -146,7 +146,12 @@ def test_run_end_to_end(tmp_path, mlflow_tmp, name):
     client = MlflowClient()
     r = client.get_run(run_id)
     assert r.info.status == "FINISHED" and r.data.tags["stage"] == "done"
-    assert {"evaluation.json", "backtest.csv", "config.json"} <= {a.path for a in client.list_artifacts(run_id)}
+    assert {"evaluation.json", "backtest.csv", "config.json", "trials.jsonl"} <= {
+        a.path for a in client.list_artifacts(run_id)}
+    assert r.data.params["eval_method"] in {"cv", "holdout"} and r.data.params["best_estimator"]
+    assert "best_val_loss" in r.data.metrics
+    trials = open(client.download_artifacts(run_id, "trials.jsonl")).read().splitlines()
+    assert len(trials) >= 1
     v = client.search_model_versions(f"name='{c.model_name}'")[0]
     assert v.tags["status"] == "pending_review" and v.tags["verdict"] in {"pass", "fail"}
     pipe = mlflow.sklearn.load_model(f"models:/{c.model_name}/{v.version}")

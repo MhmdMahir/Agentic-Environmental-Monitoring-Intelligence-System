@@ -10,6 +10,8 @@ Forecast models: pass a contiguous window of raw history ending at t, at least 1
 Earlier rows with too little history get median-filled lags, so ignore their predictions.
 """
 import argparse
+import os
+import tempfile
 
 import mlflow
 import mlflow.sklearn
@@ -83,7 +85,8 @@ def build_preprocessor(config: Config, X: pd.DataFrame) -> list[tuple[str, objec
     return steps
 
 
-def train_tune(X: pd.DataFrame, y: pd.Series, config: Config) -> Pipeline:
+def train_tune(X: pd.DataFrame, y: pd.Series, config: Config, trials_log: str | None = None) -> Pipeline:
+    """trials_log: path where FLAML writes one JSON line per trial (estimator, config, validation_loss)."""
     steps = build_preprocessor(config, X)
     Xt = Pipeline(steps).fit_transform(X)  # fit on train only
     automl = AutoML()
@@ -96,10 +99,21 @@ def train_tune(X: pd.DataFrame, y: pd.Series, config: Config) -> Pipeline:
         split_type="time",  # FLAML's own validation split shuffles otherwise
         mlflow_logging=False,  # we log the run ourselves
         verbose=0,
+        **({"log_file_name": trials_log, "log_type": "all"} if trials_log else {}),
     )
     if automl.model is None:
         raise RuntimeError("no model trained within time budget")
     return Pipeline(steps + [("model", automl)])
+
+
+def log_search(automl: AutoML) -> None:
+    """Record what FLAML's hyperparameter search picked, and how it validated."""
+    mlflow.log_params({
+        "eval_method": automl._state.eval_method,  # "cv" (time-ordered folds) or "holdout"; FLAML has no public getter
+        "best_estimator": automl.best_estimator,
+        **{f"best.{k}": v for k, v in automl.best_config.items()},
+    })
+    mlflow.log_metric("best_val_loss", automl.best_loss)
 
 
 METRICS = {
@@ -179,7 +193,11 @@ def run(config: Config) -> str:
                 X_test = make_xy(df.loc[test.index[0] - HISTORY:], config)[0]
             stage("preprocessing")  # fitted inside train_tune, before FLAML sees the data
             stage("training")
-            pipe = train_tune(X_train, y_train, config)
+            with tempfile.TemporaryDirectory() as tmp:
+                trials = os.path.join(tmp, "trials.jsonl")
+                pipe = train_tune(X_train, y_train, config, trials_log=trials)
+                mlflow.log_artifact(trials)
+            log_search(pipe.named_steps["model"])
             stage("evaluating")
             summary, backtest = evaluate(pipe, X_test, y_test, y_train, config)
             mlflow.log_metrics(summary["model"])

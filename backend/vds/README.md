@@ -113,6 +113,24 @@ If any stage raises, the run is marked `FAILED` and the error message is saved i
 - Non-forecast tasks drop the time column.
 - Forecast tasks turn the time column into hour and day-of-week columns, and add lag features from the target: its value 1, 5 and 15 rows ago, plus a 15-row rolling mean and standard deviation.
 
+### Hyperparameter search
+
+Training is not a one-shot fit. Within `time_budget_s`, FLAML tries many model types (LightGBM, XGBoost, random forest, extra trees and others), each with different hyperparameters. A 60-second run on the Occupancy data does about 500 trials.
+
+Each trial gets a validation score from the **training** rows only. FLAML chooses the method:
+- **`cv`:** 5 time-ordered folds. Each fold trains on earlier rows and validates on later ones. FLAML uses this when the data is small enough for the budget: `rows × columns / 0.9 < 10,000,000 × budget_hours`, and fewer than 100k rows.
+- **`holdout`:** the last part of the training rows. FLAML uses this for bigger data. A larger `time_budget_s` moves a run toward `cv`.
+
+The best trial is refit on all training rows. The test set is used only afterwards, in `evaluate`, so the backtest numbers are not tuned on.
+
+What the run logs about the search:
+
+| Where | What |
+|---|---|
+| params `eval_method`, `best_estimator`, `best.<name>` | How trials were validated, the winning model type, and its hyperparameters |
+| metric `best_val_loss` | The winner's validation loss. FLAML minimizes this, e.g. `1 - macro_f1` or rmse. |
+| artifact `trials.jsonl` | One JSON line per trial: `learner`, `config`, `validation_loss`, `trial_time`. The last line is FLAML's summary, `{"curr_best_record_id": N}`. |
+
 ## The three task types
 
 | Task | Example | Baseline the model must beat |
