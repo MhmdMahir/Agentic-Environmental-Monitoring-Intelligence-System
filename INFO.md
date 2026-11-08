@@ -227,7 +227,7 @@ Settings classes use `pydantic-settings` and read `backend/.env`. Missing requir
 | `SMTP_HOST/PORT/USER/PASS/FROM` | Invite emails |
 | `DATABASE_URL` | Inventory + chatbot. **Required** |
 | `OPENROUTER_API_KEY` | Chatbot and evals (get one at https://openrouter.ai/keys) |
-| `OPENROUTER_MODEL`, `OPENROUTER_PROVIDER` | Chatbot model and the providers it is pinned to (comma-separated, no fallbacks; empty = OpenRouter routes). Defaults: `z-ai/glm-5.3-flash`, `open-inference/fp4` |
+| `OPENROUTER_MODEL`, `OPENROUTER_PROVIDER` | Chatbot model and the providers it is pinned to (comma-separated, no fallbacks; empty = OpenRouter routes). Defaults: `z-ai/glm-5.3-flash`, `open-inference/fp4,wafer/us` |
 | `MLFLOW_TRACKING_URI` | Optional. Traces every chatbot run to the MLflow experiment `chatbot` (dev: `http://localhost:5001`). Unset = no tracing |
 
 ---
