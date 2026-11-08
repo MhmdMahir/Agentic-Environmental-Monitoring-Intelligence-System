@@ -1,9 +1,11 @@
+import mlflow
 import pandas as pd
 import pytest
+from mlflow import MlflowClient
 from vds_fixture import make_csv
 
-from vds.config import Config
-from vds.train import evaluate, extract, make_xy, split, train_tune
+from vds.config import Config, load_config
+from vds.train import evaluate, extract, make_xy, run, split, train_tune
 
 TARGET = {"regression": "CO2", "classification": "Occupancy", "forecast": "Temperature"}
 
@@ -121,3 +123,36 @@ def test_evaluate_forecast_baseline_is_last_value(tmp_path):
     X, y, y_tr = _eval_data("forecast")
     s, bt = evaluate(Fixed(y), X, y, y_tr, cfg(tmp_path / "d.csv", "forecast", horizon=1))
     assert (bt["baseline"] == X["Temperature"]).all() and s["baseline"]["rmse"] == 0
+
+
+@pytest.fixture
+def mlflow_tmp(tmp_path, monkeypatch):
+    uri = f"sqlite:///{tmp_path}/mlflow.db"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    mlflow.set_tracking_uri(uri)
+    yield uri
+
+
+@pytest.mark.parametrize("name", ["classification", "regression", "forecast"])
+def test_run_end_to_end(tmp_path, mlflow_tmp, name):
+    c = load_config(f"vds/configs/occupancy_{name}.json")
+    c = c.model_copy(update={
+        "source": c.source.model_copy(update={"path": str(make_csv(tmp_path / "d.csv"))}),
+        "training": c.training.model_copy(update={"time_budget_s": 5}),
+    })
+    run_id = run(c)
+    client = MlflowClient()
+    r = client.get_run(run_id)
+    assert r.info.status == "FINISHED" and r.data.tags["stage"] == "done"
+    assert {"evaluation.json", "backtest.csv", "config.json"} <= {a.path for a in client.list_artifacts(run_id)}
+    v = client.search_model_versions(f"name='{c.model_name}'")[0]
+    assert v.tags["status"] == "pending_review" and v.tags["verdict"] in {"pass", "fail"}
+    pipe = mlflow.sklearn.load_model(f"models:/{c.model_name}/{v.version}")
+    assert not pd.isna(pipe.predict(make_xy(extract(c), c)[0])).any()
+
+
+def test_run_failure_sets_error_tag(tmp_path, mlflow_tmp):
+    with pytest.raises(FileNotFoundError):
+        run(cfg(tmp_path / "missing.csv", "regression"))
+    r = mlflow.search_runs(search_all_experiments=True, output_format="list")[0]
+    assert r.info.status == "FAILED" and "missing.csv" in r.data.tags["error"]

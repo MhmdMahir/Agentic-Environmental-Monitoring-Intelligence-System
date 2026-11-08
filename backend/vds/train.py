@@ -1,4 +1,18 @@
-"""VDS training script: config -> registered candidate model in MLflow."""
+"""VDS training script: config -> registered candidate model in MLflow.
+
+Run from backend/:  python -m vds.train --config vds/configs/occupancy_classification.json
+Tracking server comes from MLFLOW_TRACKING_URI (dev: http://localhost:5001).
+
+Inference with the registered Pipeline takes raw rows with the same columns as training
+(time column + features, plus the target column for forecast models).
+Forecast models: pass a contiguous window of raw history ending at t, at least 15 rows long
+(the largest lag/window). The prediction for the last row is the target value at t + horizon.
+Earlier rows with too little history get median-filled lags, so ignore their predictions.
+"""
+import argparse
+
+import mlflow
+import mlflow.sklearn
 import pandas as pd
 from feature_engine.datetime import DatetimeFeatures
 from feature_engine.encoding import OneHotEncoder
@@ -9,7 +23,10 @@ from flaml import AutoML
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, root_mean_squared_error
 from sklearn.pipeline import Pipeline
 
-from vds.config import Config
+from mlflow import MlflowClient
+from mlflow.models import infer_signature
+
+from vds.config import Config, load_config
 
 
 def extract(config: Config) -> pd.DataFrame:
@@ -123,3 +140,60 @@ def evaluate(pipe, X_test: pd.DataFrame, y_test: pd.Series, y_train: pd.Series,
     backtest = pd.DataFrame({"time": X_test[config.source.time_column].to_numpy(), "actual": y_test.to_numpy(),
                              "predicted": pred.to_numpy(), "baseline": base.to_numpy()})
     return summary, backtest
+
+
+def register(pipe: Pipeline, X_sample: pd.DataFrame, summary: dict, config: Config) -> str:
+    info = mlflow.sklearn.log_model(
+        pipe, name="model", registered_model_name=config.model_name,
+        signature=infer_signature(X_sample, pipe.predict(X_sample)),
+        # skops can't serialize FLAML's AutoML. cloudpickle runs code on load,
+        # so only load models from our own MLflow server.
+        serialization_format="cloudpickle",
+    )
+    version = str(info.registered_model_version)
+    client = MlflowClient()
+    client.set_model_version_tag(config.model_name, version, "status", "pending_review")
+    client.set_model_version_tag(config.model_name, version, "verdict", summary["verdict"])
+    return version
+
+
+def run(config: Config) -> str:
+    """Run every stage inside one MLflow run; returns the run id."""
+    kw = {"run_id": config.run_id} if config.run_id else {"run_name": config.model_name}
+    with mlflow.start_run(**kw) as active:
+        stage = lambda s: mlflow.set_tag("stage", s)  # noqa: E731
+        try:
+            mlflow.set_tags({f"vds.{k}": v for k, v in config.meta.model_dump().items()})
+            mlflow.log_dict(config.model_dump(mode="json"), "config.json")
+            stage("extracting")
+            df = extract(config)
+            stage("splitting")
+            train, test = split(df, config)
+            X_train, y_train = make_xy(train, config)
+            X_test, y_test = make_xy(test, config)
+            stage("preprocessing")  # fitted inside train_tune, before FLAML sees the data
+            stage("training")
+            pipe = train_tune(X_train, y_train, config)
+            stage("evaluating")
+            summary, backtest = evaluate(pipe, X_test, y_test, y_train, config)
+            mlflow.log_metrics(summary["model"])
+            mlflow.log_metrics({f"baseline_{k}": v for k, v in summary["baseline"].items()})
+            mlflow.log_dict(summary, "evaluation.json")
+            mlflow.log_text(backtest.to_csv(index=False), "backtest.csv")
+            stage("registering")
+            register(pipe, X_train.head(5), summary, config)
+            stage("done")
+        except Exception as e:
+            mlflow.set_tag("error", f"{type(e).__name__}: {e}")
+            raise
+        return active.info.run_id
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description="Train a VDS candidate model from a config file.")
+    p.add_argument("--config", required=True)
+    print(run(load_config(p.parse_args(argv).config)))
+
+
+if __name__ == "__main__":
+    main()
