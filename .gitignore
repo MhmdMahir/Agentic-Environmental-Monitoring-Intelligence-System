@@ -9,4 +9,4 @@ NOTES.md
 backend/casdoor_cert.pem
 docs
 rustfs-data/
-mosquitto/log/mosquitto.log
+mosquitto/log/
