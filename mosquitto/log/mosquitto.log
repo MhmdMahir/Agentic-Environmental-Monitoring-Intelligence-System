@@ -44,3 +44,60 @@
 1794165643: Opening ipv4 listen socket on port 9001.
 1794165643: Opening ipv6 listen socket on port 9001.
 1794165643: mosquitto version 2.1.2 running
+1794167443: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794168936: mosquitto version 2.1.2 terminating
+1794168936: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794810806: mosquitto version 2.1.2 starting
+1794810806: Config loaded from /mosquitto/config/mosquitto.conf.
+1794810806: Bridge support available.
+1794810806: Persistence support available.
+1794810806: TLS support available.
+1794810806: TLS-PSK support available.
+1794810806: Websockets support available.
+1794810806: Opening ipv4 listen socket on port 1883.
+1794810806: Opening ipv6 listen socket on port 1883.
+1794810806: Opening ipv4 listen socket on port 9001.
+1794810806: Opening ipv6 listen socket on port 9001.
+1794810806: mosquitto version 2.1.2 running
+1794811141: mosquitto version 2.1.2 terminating
+1794811141: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794811157: mosquitto version 2.1.2 starting
+1794811157: Config loaded from /mosquitto/config/mosquitto.conf.
+1794811157: Bridge support available.
+1794811157: Persistence support available.
+1794811157: TLS support available.
+1794811157: TLS-PSK support available.
+1794811157: Websockets support available.
+1794811157: Opening ipv4 listen socket on port 1883.
+1794811157: Opening ipv6 listen socket on port 1883.
+1794811157: Opening ipv4 listen socket on port 9001.
+1794811157: Opening ipv6 listen socket on port 9001.
+1794811157: mosquitto version 2.1.2 running
+1794811185: mosquitto version 2.1.2 terminating
+1794811185: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794811407: mosquitto version 2.1.2 starting
+1794811407: Config loaded from /mosquitto/config/mosquitto.conf.
+1794811407: Bridge support available.
+1794811407: Persistence support available.
+1794811407: TLS support available.
+1794811407: TLS-PSK support available.
+1794811407: Websockets support available.
+1794811407: Opening ipv4 listen socket on port 1883.
+1794811407: Opening ipv6 listen socket on port 1883.
+1794811407: Opening ipv4 listen socket on port 9001.
+1794811407: Opening ipv6 listen socket on port 9001.
+1794811407: mosquitto version 2.1.2 running
+1794811500: mosquitto version 2.1.2 terminating
+1794811500: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1794811507: mosquitto version 2.1.2 starting
+1794811507: Config loaded from /mosquitto/config/mosquitto.conf.
+1794811507: Bridge support available.
+1794811507: Persistence support available.
+1794811507: TLS support available.
+1794811507: TLS-PSK support available.
+1794811507: Websockets support available.
+1794811507: Opening ipv4 listen socket on port 1883.
+1794811507: Opening ipv6 listen socket on port 1883.
+1794811507: Opening ipv4 listen socket on port 9001.
+1794811507: Opening ipv6 listen socket on port 9001.
+1794811507: mosquitto version 2.1.2 running
