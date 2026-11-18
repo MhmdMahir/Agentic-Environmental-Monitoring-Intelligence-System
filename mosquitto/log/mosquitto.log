@@ -101,3 +101,17 @@
 1794811507: Opening ipv4 listen socket on port 9001.
 1794811507: Opening ipv6 listen socket on port 9001.
 1794811507: mosquitto version 2.1.2 running
+1795014268: mosquitto version 2.1.2 starting
+1795014268: Config loaded from /mosquitto/config/mosquitto.conf.
+1795014268: Bridge support available.
+1795014268: Persistence support available.
+1795014268: TLS support available.
+1795014268: TLS-PSK support available.
+1795014268: Websockets support available.
+1795014268: Opening ipv4 listen socket on port 1883.
+1795014268: Opening ipv6 listen socket on port 1883.
+1795014268: Opening ipv4 listen socket on port 9001.
+1795014268: Opening ipv6 listen socket on port 9001.
+1795014268: mosquitto version 2.1.2 running
+1795016045: mosquitto version 2.1.2 terminating
+1795016045: Saving in-memory database to /mosquitto/data//mosquitto.db.
