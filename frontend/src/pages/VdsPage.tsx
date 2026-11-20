@@ -53,6 +53,13 @@ export default function VdsPage() {
   const [error, setError] = useState("");
   // Bumped whenever the user switches view, so a reply that arrives late can't land in the wrong chat.
   const view = useRef(0);
+  const [confirming, setConfirming] = useState<{ id: string; title: string } | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (confirming) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [confirming]);
 
   const refreshChats = () =>
     api<ChatSummary[]>("/vds/chats").then(setChats, (e: Error) => setError(e.message));
@@ -163,7 +170,7 @@ export default function VdsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => deleteChat(chat.id)}
+                onClick={() => setConfirming({ id: chat.id, title: chat.title })}
                 className="mr-1 rounded p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100"
                 aria-label={`Delete ${chat.title || "chat"}`}
               >
@@ -197,7 +204,12 @@ export default function VdsPage() {
             <Button
               variant="outline"
               size="icon"
-              onClick={() => deleteChat(activeId)}
+              onClick={() =>
+                setConfirming({
+                  id: activeId,
+                  title: chats.find((chat) => chat.id === activeId)?.title ?? "",
+                })
+              }
               aria-label="Delete this chat"
             >
               <Trash2Icon className="size-4" />
@@ -304,6 +316,33 @@ export default function VdsPage() {
           </form>
         )}
       </div>
+      <dialog
+        ref={dialogRef}
+        onClose={() => setConfirming(null)}
+        aria-labelledby="vds-delete-title"
+        className="m-auto w-full max-w-sm rounded-xl border bg-card p-6 text-card-foreground backdrop:bg-black/50"
+      >
+        <h2 id="vds-delete-title" className="text-lg font-medium">
+          Delete chat?
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          “{confirming?.title || "New chat"}” and all its messages will be permanently deleted.
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="outline" autoFocus onClick={() => setConfirming(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (confirming) deleteChat(confirming.id);
+              setConfirming(null);
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      </dialog>
     </div>
   );
 }
