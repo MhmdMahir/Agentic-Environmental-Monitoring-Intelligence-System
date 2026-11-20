@@ -12,5 +12,6 @@ export default defineConfig({
     '/auth': 'http://localhost:8001', 
     '/admin': 'http://localhost:8001', 
     '/chat': 'http://localhost:8001', 
-    '/inventory': 'http://localhost:8001' } },
+    '/inventory': 'http://localhost:8001', 
+    '/monitoring': 'http://localhost:8001', } },
 })

@@ -11,6 +11,7 @@ import {
   StatusWarningIcon,
   WarningIcon,
 } from "@/components/watermelon/tallie-dashboard/components/tallie/icons";
+import MonitoringDashboard from "@/features/monitoring/components/MonitoringDashboard";
 import { TransactionDetailsSheet } from "@/components/watermelon/tallie-dashboard/components/tallie/transaction-details-sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -455,6 +456,8 @@ function DashboardRoute() {
       <SensorsPage />
     ) : pathname === "/account" ? (
       <AccountPage />
+    ) : pathname === "/" || pathname === "/dashboard" ? (
+      <MonitoringDashboard />
     ) : blankRoutes.has(pathname) ? null : (
       <DashboardContent />
     );
