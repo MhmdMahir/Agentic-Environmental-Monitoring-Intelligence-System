@@ -2,7 +2,8 @@ import pandas as pd
 import pytest
 from vds_fixture import make_long_csv
 
-from vds.datamap import DataMap, group_frame, groups, infer_frequency, measurements, slug, to_wide
+from vds.datamap import (DataMap, group_frame, groups, infer_datamap, infer_frequency, measurements, slug,
+                         to_wide)
 
 LONG = DataMap(time_column="datetime_utc", group_column="station_name", layout="long",
                long_name_column="parameter", long_value_column="value")
@@ -42,3 +43,27 @@ def test_frequency_and_group_frame_resample(tmp_path):
 
 def test_slug():
     assert slug("Taman Tun Dr. Ismail") == "taman-tun-dr-ismail"
+
+
+def test_infer_datamap_returns_valid_map(tmp_path):
+    df = pd.read_csv(make_long_csv(tmp_path / "l.csv"))
+    assert infer_datamap(df, lambda prompt, schema: LONG) == LONG
+
+
+def test_infer_datamap_prompt_shows_columns(tmp_path):
+    df = pd.read_csv(make_long_csv(tmp_path / "l.csv"))
+    seen = {}
+    infer_datamap(df, lambda p, s: seen.setdefault("p", p) and LONG)
+    assert "station_name" in seen["p"] and "parameter" in seen["p"]
+
+
+def test_infer_datamap_rejects_hallucinated_column(tmp_path):
+    df = pd.read_csv(make_long_csv(tmp_path / "l.csv"))
+    with pytest.raises(ValueError, match="site"):
+        infer_datamap(df, lambda p, s: LONG.model_copy(update={"group_column": "site"}))
+
+
+def test_infer_datamap_rejects_unparseable_time(tmp_path):
+    df = pd.read_csv(make_long_csv(tmp_path / "l.csv"))
+    with pytest.raises(ValueError, match="time_column"):
+        infer_datamap(df, lambda p, s: LONG.model_copy(update={"time_column": "parameter"}))

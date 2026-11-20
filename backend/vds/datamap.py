@@ -1,9 +1,24 @@
 """Data map: what a table's columns mean, and reshaping it into one wide frame per group."""
 import re
+from collections.abc import Callable
 from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel
+
+
+Ask = Callable[[str, type[BaseModel]], BaseModel]  # (prompt, schema) -> schema instance; the only AI boundary
+
+DATAMAP_PROMPT = """You are reading a table of time-series data. Describe its layout.
+- time_column: the column holding timestamps.
+- group_column: the column naming the entity that gets its own forecast model (station, sensor, site, device).
+  null if every row belongs to the same entity.
+- layout: "long" if one column names the measurement (e.g. parameter = pm25) and another holds its value;
+  "wide" if each measurement has its own column.
+- long_name_column / long_value_column: for "long" only, the measurement-name column and the value column.
+Use exact column names from the table.
+
+"""
 
 
 class DataMap(BaseModel):
@@ -54,3 +69,23 @@ def group_frame(wide: pd.DataFrame, dm: DataMap, group: str | None, freq: pd.Tim
 
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
+
+
+def infer_datamap(df: pd.DataFrame, ask: Ask) -> DataMap:
+    """AI reads the layout; code checks every name it gave is real before anyone relies on it."""
+    info = "\n".join(f"- {c}: {df[c].dtype}, {df[c].nunique()} unique" for c in df.columns)
+    dm = ask(f"{DATAMAP_PROMPT}Columns:\n{info}\n\nFirst rows:\n{df.head(20).to_csv(index=False)}", DataMap)
+    named = {"time_column": dm.time_column, "group_column": dm.group_column,
+             "long_name_column": dm.long_name_column, "long_value_column": dm.long_value_column}
+    for field, col in named.items():
+        if col is not None and col not in df.columns:
+            raise ValueError(f"{field} '{col}' is not a column of the table")
+    try:
+        pd.to_datetime(df[dm.time_column].head(100), utc=True, format="mixed")
+    except (ValueError, TypeError):
+        raise ValueError(f"time_column '{dm.time_column}' does not hold timestamps")
+    if dm.layout == "long" and not (dm.long_name_column and dm.long_value_column):
+        raise ValueError("layout 'long' needs long_name_column and long_value_column")
+    if not measurements(to_wide(df, dm), dm):
+        raise ValueError("no numeric measurements found with this data map")
+    return dm
