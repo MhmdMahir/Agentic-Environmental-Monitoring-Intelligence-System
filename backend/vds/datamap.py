@@ -12,7 +12,9 @@ Ask = Callable[[str, type[BaseModel]], BaseModel]  # (prompt, schema) -> schema 
 DATAMAP_PROMPT = """You are reading a table of time-series data. Describe its layout.
 - time_column: the column holding timestamps.
 - group_column: the column naming the entity that gets its own forecast model (station, sensor, site, device).
-  null if every row belongs to the same entity.
+  null if every row belongs to the same entity. Pick the column a person would use to name the place
+  (e.g. station_name), not a numeric id. Prefer the column that groups ALL measurements of one place together:
+  a per-sensor id that differs for each measurement is NOT the group column.
 - layout: "long" if one column names the measurement (e.g. parameter = pm25) and another holds its value;
   "wide" if each measurement has its own column.
 - long_name_column / long_value_column: for "long" only, the measurement-name column and the value column.

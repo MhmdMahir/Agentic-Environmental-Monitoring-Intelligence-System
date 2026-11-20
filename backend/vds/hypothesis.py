@@ -56,6 +56,9 @@ User message: {text}"""
 def parse(text: str, current: Request, targets: list[str], group_names: list[str], ask: Ask) -> Request:
     prompt = PARSE_PROMPT.format(targets=targets, groups=group_names, current=current.model_dump_json(), text=text)
     r = ask(prompt, Request)
+    for field in ("target", "groups", "horizon", "tolerance", "exclude_features"):
+        if not getattr(r, field):  # the AI can change a field, never silently blank it
+            setattr(r, field, getattr(current, field))
     unknown = list(r.unknown_names)
     if r.target is not None and r.target not in targets:  # never trust a name the AI gave
         unknown.append(r.target)
@@ -144,7 +147,9 @@ def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_d
         card = "\n".join(lines)
 
         csv = out_dir / f"{slug(group) if group else 'data'}.csv"
-        g.to_csv(csv, index=False)
+        # train.py's baseline reads the target at t, so it can't be NaN.
+        # ponytail: dropping gap rows shifts row-based lags across gaps; fine at <=20% missing (checked above).
+        g.dropna(subset=[r.target]).to_csv(csv, index=False)
         config = Config.model_validate({
             "model_name": f"{slug(r.target)}-{slug(group) if group else 'all'}-{r.horizon}-forecast",
             "task": "forecast",

@@ -121,3 +121,15 @@ def test_all_blocked_goes_back_to_asking(tmp_path):
     s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path,
                 scripted(LONG, Request(target="pm25", groups=["Sparse"], horizon="7D", tolerance=3.0)))
     assert "Not enough history" in s.respond("pm25 at Sparse next week") and s.state == "asked"
+
+
+def test_parse_keeps_fields_the_ai_dropped():
+    current = Request(target="pm25", groups=["A"], horizon="6h")
+    r = parse("within 5", current, ["pm25"], ["A"], lambda p, s: Request(tolerance=5.0))
+    assert (r.target, r.groups, r.horizon, r.tolerance) == ("pm25", ["A"], "6h", 5.0)
+
+
+def test_build_csv_has_no_missing_target(tmp_path):
+    w, f = setup(tmp_path)  # station A has 5% of pm25 hours missing
+    [d] = build(Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0), w, LONG, f, tmp_path, "q")
+    assert pd.read_csv(d.config["source"]["path"])["pm25"].notna().all()
