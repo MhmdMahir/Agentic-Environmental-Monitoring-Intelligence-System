@@ -41,6 +41,8 @@ To run the project, follow [docs/SETUP.md](docs/SETUP.md). This file explains th
 | Postgres | Docker image `postgres:17` | Stores app data (companies, locations, devices, sensors) and chat history. Casdoor also uses this server, in its own database |
 | OpenRouter | LLM API | Routes the chatbot to its model (`z-ai/glm-5.3-flash`) |
 
+VDS training adds three more: **Redis** (Docker, :6379) holds queued training jobs, a **Celery worker** (run locally from `backend/`) trains them, and **MLflow** (Docker, :5001) stores runs and models. See [backend/vds/README.md](backend/vds/README.md#training-from-the-chat).
+
 ---
 
 ## 2. Repo map
@@ -229,13 +231,14 @@ Settings classes use `pydantic-settings` and read `backend/.env`. Missing requir
 | `OPENROUTER_API_KEY` | Chatbot and evals (get one at https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL`, `OPENROUTER_PROVIDER` | Chatbot model and the providers it is pinned to (comma-separated, no fallbacks; empty = OpenRouter routes). Defaults: `z-ai/glm-5.3-flash`, `open-inference/fp4,wafer/us` |
 | `VDS_DATA_PATH`, `VDS_OUT_DIR` | VDS chat (`/vds`): the one CSV every hypothesis chat forecasts from, and where approved configs are saved (one folder per chat). Defaults: `backend/vds/data-profiling-test/data.csv` (not committed; copy it in or point this elsewhere, or every message returns 503), `data/vds/hypotheses/` |
-| `MLFLOW_TRACKING_URI` | Optional. Traces every chatbot run to the MLflow experiment `chatbot` (dev: `http://localhost:5001`). Unset = no tracing |
+| `MLFLOW_TRACKING_URI` | Optional for the chatbot: traces every chatbot run to the MLflow experiment `chatbot` (dev: `http://localhost:5001`). Unset = no tracing. **Required for VDS training**: the API and the Celery worker must point at the same server, or the page can't see the worker's runs |
+| `CELERY_BROKER_URL` | VDS training queue. Default `redis://localhost:6379/0`. Read by the API and the worker |
 
 ---
 
 ## 6. Database
 
-Migrations: [001_init.sql](backend/migrations/001_init.sql), [002_company_casdoor_org.sql](backend/migrations/002_company_casdoor_org.sql), [003_company_description.sql](backend/migrations/003_company_description.sql) [004_star_schema.sql](backend/migrations/004_star_schema.sql) (read-only `analytics` star-schema views plus the `analytics_reader` role; set its password with `ALTER ROLE`). [005_vds_chat.sql](backend/migrations/005_vds_chat.sql) adds `vds_chat`, the saved VDS hypothesis chats. Written from the project ERD (`Angstrom_IoT_Logical_ERD.drawio`).
+Migrations: [001_init.sql](backend/migrations/001_init.sql), [002_company_casdoor_org.sql](backend/migrations/002_company_casdoor_org.sql), [003_company_description.sql](backend/migrations/003_company_description.sql) [004_star_schema.sql](backend/migrations/004_star_schema.sql) (read-only `analytics` star-schema views plus the `analytics_reader` role; set its password with `ALTER ROLE`). [005_vds_chat.sql](backend/migrations/005_vds_chat.sql) adds `vds_chat`, the saved VDS hypothesis chats. [006_vds_chat_runs.sql](backend/migrations/006_vds_chat_runs.sql) adds `vds_chat.runs`, the training jobs queued from each chat. Written from the project ERD (`Angstrom_IoT_Logical_ERD.drawio`).
 
 **Tables the code uses today:** `company`, `location`, `device`, `sensor`.
 `company.casdoor_org` (added in 002) links a company to a Casdoor organization. This is the bridge between login and data.
@@ -329,7 +332,7 @@ The frontend has no tests. `npm run lint` (oxlint) and `npm run build` (type-che
 
 1. **Create the app database.** Docker creates `default_database`. Casdoor uses it. `.env.example` points the app at a database named `armstrong`. Create it (for example `docker compose exec database createdb -U admin armstrong`) or change `DATABASE_URL`.
 2. **Run the migrations by hand, in order.** There is no migration tool:
-   `psql "$DATABASE_URL" -f backend/migrations/001_init.sql` then `002_company_casdoor_org.sql`, `003_company_description.sql`, `004_star_schema.sql` and `005_vds_chat.sql`.
+   `psql "$DATABASE_URL" -f backend/migrations/001_init.sql` then `002_company_casdoor_org.sql`, `003_company_description.sql`, `004_star_schema.sql`, `005_vds_chat.sql` and `006_vds_chat_runs.sql`.
 3. **Insert a company row for your Casdoor org**, otherwise the Sensors page returns 403 "No company for this org":
    `INSERT INTO company (company_name, casdoor_org) VALUES ('My Co', '<your Casdoor org name>');`
 4. **Set `OPENROUTER_API_KEY`** in `backend/.env` for the chatbot.

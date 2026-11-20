@@ -70,6 +70,14 @@ services:
     volumes:
       - ./mlflow-data:/mlflow
 
+  # Celery broker for VDS training jobs (backend/vds/tasks.py). The worker runs locally, see backend/vds/README.md.
+  redis:
+    image: redis:7
+    container_name: redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
   # Apache Airflow (dev: `standalone` = SQLite + all components in one container). UI: http://localhost:8088
   # No login (ALL_ADMINS). DAGs go in ./airflow/dags. Switch to Postgres + LocalExecutor before any shared/prod use.
   airflow:

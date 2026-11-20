@@ -1,6 +1,6 @@
 # VDS hypothesis agent
 
-The front half of the Virtual Data Scientist (VDS). A user asks a forecast question in plain words ("What will PM2.5 be at KLCC tomorrow?"). The agent reads the data, asks up to 3 clarifying questions, runs some quick sanity checks, and writes a **hypothesis card** plus a **`vds.train` forecast config**. Once the user approves it, `vds.train` turns the config into a model ([README.md](README.md)).
+The front half of the Virtual Data Scientist (VDS). A user asks a forecast question in plain words ("What will PM2.5 be at KLCC tomorrow?"). The agent reads the data, asks up to 3 clarifying questions, runs some quick sanity checks, and writes a **hypothesis card** plus a **`vds.train` forecast config**. Once the user approves it in the VDS chat, the API queues a training job and `vds.train` turns the config into a model ([README.md](README.md#training-from-the-chat)).
 
 ```mermaid
 flowchart LR

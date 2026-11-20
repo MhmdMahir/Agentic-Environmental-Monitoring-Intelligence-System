@@ -20,6 +20,7 @@ Right now it reads a CSV and runs from the command line. FastAPI endpoints, the 
 |---|---|
 | `config.py` | Pydantic schema for the config. Rejects bad configs before any training starts. |
 | `train.py` | The pipeline: one function per stage, plus `run()` and the CLI. |
+| `tasks.py` | Celery task that runs `train.run()` from the queue, plus MLflow run helpers for the API. |
 | `fetch_occupancy.py` | Downloads the UCI Occupancy Detection dataset into `data/vds/occupancy.csv`. |
 | `configs/` | One example config per task type, all for the Occupancy data. |
 | `datamap.py`, `checks.py`, `hypothesis.py` | The hypothesis agent that writes these configs from a user's question. See [HYPOTHESIS_AGENT.md](HYPOTHESIS_AGENT.md). |
@@ -52,6 +53,29 @@ Run everything from `backend/`.
    - **Models** lists the registered models. Each version has `status` and `verdict` tags.
 
 Without `MLFLOW_TRACKING_URI`, MLflow writes to a local `mlflow.db` file in the current folder instead.
+
+## Training from the chat
+
+Approving a hypothesis in the VDS chat (`/dashboard/vds`) queues training automatically:
+
+```
+"Looks good" ─▶ API creates MLflow run (experiment "vds", stage=queued)
+              ─▶ publishes vds.train(config_path, run_id) to Redis
+              ─▶ Celery worker runs train.run() on that run id
+page polls GET /vds/chats/{id}/runs ◀── status read from MLflow
+```
+
+Run it (from `backend/`, with `MLFLOW_TRACKING_URI=http://localhost:5001` in `.env` for the API):
+
+```bash
+docker compose up -d redis mlflow
+MLFLOW_TRACKING_URI=http://localhost:5001 .venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
+```
+
+- One job at a time (`--concurrency=1`); more jobs wait in Redis, even across API restarts.
+- A worker that dies mid-job gets the job again (`acks_late`) and reuses the same run. Jobs are killed after 30 minutes.
+- Redis down: approving returns 503 and the chat stays in review, so the user can approve again.
+- Code: [tasks.py](tasks.py) (task + MLflow run helpers), `backend/src/vds/router.py` (queueing, `/runs`).
 
 ## The config
 
@@ -199,6 +223,5 @@ The tests take about 1 minute. They train real models with a 5-second budget on 
 ## Not built yet
 
 - Reading from Postgres. Only `extract` will change; the config gets a table name instead of `path`.
-- FastAPI endpoints: train trigger, run and model listing, approve/reject.
-- Launching training as a subprocess from the backend, and cleaning up stale `RUNNING` runs.
-- Concurrency limits and per-org filtering.
+- Endpoints for model listing and approve/reject (use the MLflow UI for now).
+- Per-org filtering of runs and models.
