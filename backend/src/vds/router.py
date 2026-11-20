@@ -98,30 +98,35 @@ def delete_chat(chat_id: str, user: dict = Depends(chatbot)):
 def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), ask=Depends(get_ask)):
     from vds.hypothesis import Session
 
-    with get_pool().connection() as conn, conn.transaction():
-        # FOR UPDATE: a second message to the same chat waits for this one instead of overwriting it.
-        # ponytail: holds a pool connection for the AI call (seconds); move the lock out if the pool runs dry.
+    if not settings.VDS_DATA_PATH.exists():
+        raise HTTPException(503, f"VDS data file not found at {settings.VDS_DATA_PATH}. Set VDS_DATA_PATH.")
+    # No DB connection is held during the AI call (it can take minutes, and the pool is shared with the
+    # rest of the app). Instead the save only succeeds if nobody else saved this chat in the meantime.
+    with get_pool().connection() as conn:
         row = conn.execute(
-            "SELECT id, title, session, messages FROM vds_chat "
-            "WHERE id = %(id)s AND owner = %(owner)s AND username = %(username)s FOR UPDATE",
+            "SELECT id, session, messages, updated_at FROM vds_chat "
+            "WHERE id = %(id)s AND owner = %(owner)s AND username = %(username)s",
             {"id": _uuid(chat_id), **_who(user)}).fetchone()
-        if not row:
-            raise HTTPException(404, "Chat not found")
-        if row["session"] and row["session"]["state"] == "done":
-            raise HTTPException(409, "This chat is finished. Start a new chat.")
-        out_dir = settings.VDS_OUT_DIR / str(row["id"])
-        try:
-            s = (Session.from_state(settings.VDS_DATA_PATH, out_dir, ask, row["session"]) if row["session"]
-                 else Session(settings.VDS_DATA_PATH, out_dir, ask))
-            reply = s.respond(body.text)
-        except Exception:
-            log.exception("VDS agent failed on chat %s", row["id"])
-            raise HTTPException(502, "The VDS agent failed. Please try again.")
-        messages = row["messages"] + [{"role": "user", "content": body.text},
-                                      {"role": "assistant", "content": reply}]
-        conn.execute(
+    if not row:
+        raise HTTPException(404, "Chat not found")
+    if row["session"] and row["session"]["state"] == "done":
+        raise HTTPException(409, "This chat is finished. Start a new chat.")
+    out_dir = settings.VDS_OUT_DIR / str(row["id"])
+    try:
+        s = (Session.from_state(settings.VDS_DATA_PATH, out_dir, ask, row["session"]) if row["session"]
+             else Session(settings.VDS_DATA_PATH, out_dir, ask))
+        reply = s.respond(body.text)
+    except Exception:
+        log.exception("VDS agent failed on chat %s", row["id"])
+        raise HTTPException(502, "The VDS agent failed. Please try again.")
+    messages = row["messages"] + [{"role": "user", "content": body.text}, {"role": "assistant", "content": reply}]
+    with get_pool().connection() as conn:
+        saved = conn.execute(
             "UPDATE vds_chat SET session = %(session)s, messages = %(messages)s, state = %(state)s, "
-            "title = CASE WHEN title = '' THEN %(title)s ELSE title END, updated_at = now() WHERE id = %(id)s",
+            "title = CASE WHEN title = '' THEN %(title)s ELSE title END, updated_at = now() "
+            "WHERE id = %(id)s AND updated_at = %(seen)s",
             {"session": Jsonb(s.to_state()), "messages": Jsonb(messages), "state": s.state,
-             "title": body.text[:80], "id": row["id"]})
+             "title": body.text[:80], "id": row["id"], "seen": row["updated_at"]}).rowcount
+    if not saved:
+        raise HTTPException(409, "This chat changed in another tab. Reload it and try again.")
     return {"reply": reply, "state": s.state}

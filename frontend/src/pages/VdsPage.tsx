@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUpIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,8 @@ export default function VdsPage() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // Bumped whenever the user switches view, so a reply that arrives late can't land in the wrong chat.
+  const view = useRef(0);
 
   const refreshChats = () =>
     api<ChatSummary[]>("/vds/chats").then(setChats, (e: Error) => setError(e.message));
@@ -60,6 +62,7 @@ export default function VdsPage() {
   }, []);
 
   function newChat() {
+    view.current++;
     setActiveId(null);
     setMessages([]);
     setState("new");
@@ -68,8 +71,10 @@ export default function VdsPage() {
 
   async function openChat(id: string) {
     setError("");
+    const mine = ++view.current;
     try {
       const chat = await api<{ messages: ChatMessage[]; state: string }>(`/vds/chats/${id}`);
+      if (mine !== view.current) return;
       setActiveId(id);
       setMessages(chat.messages);
       setState(chat.state);
@@ -96,21 +101,31 @@ export default function VdsPage() {
     setSending(true);
     setInput("");
     setMessages((prev) => [...prev, { role: "user", content }]);
+    const mine = view.current;
+    let id = activeId;
     try {
       // Like Claude: "New chat" only clears the screen; the chat is created on its first message.
-      const id = activeId ?? (await api<{ id: string }>("/vds/chats", json("POST"))).id;
-      setActiveId(id);
+      id ??= (await api<{ id: string }>("/vds/chats", json("POST"))).id;
+      if (mine === view.current) setActiveId(id);
       const r = await api<{ reply: string; state: string }>(
         `/vds/chats/${id}/messages`,
         json("POST", { text: content }),
       );
+      if (mine !== view.current) return; // user moved on; the reply is saved and shows when they reopen it
       setMessages((prev) => [...prev, { role: "assistant", content: r.reply }]);
       setState(r.state);
     } catch (e) {
+      if (mine !== view.current) return;
+      const message = (e as Error).message;
+      if (id && /another tab|finished/.test(message)) {
+        await openChat(id); // the server copy is newer: show it instead of our stale view
+        setError(message);
+        return;
+      }
       // The backend didn't save this turn, so take the message back and let the user retry.
       setMessages((prev) => prev.slice(0, -1));
       setInput(content);
-      setError((e as Error).message);
+      setError(message);
     } finally {
       setSending(false);
       refreshChats();

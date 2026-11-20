@@ -100,7 +100,10 @@ def test_agent_error_502_keeps_chat_new():
         raise RuntimeError("provider down")
     app.dependency_overrides[vds_router.get_ask] = lambda: broken
     assert client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25"}).status_code == 502
-    assert client.get(f"/vds/chats/{cid}").json()["messages"] == []
+    chat = client.get(f"/vds/chats/{cid}").json()
+    assert chat["messages"] == [] and chat["state"] == "new"
+    script(LONG, Request(target="pm25"))  # retry starts from scratch: the data map is read again
+    assert client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25"}).json()["state"] == "asked"
 
 
 def test_no_chatbot_access_403():
@@ -110,3 +113,27 @@ def test_no_chatbot_access_403():
 
 def test_bad_id_404():
     assert client.get("/vds/chats/not-a-uuid").status_code == 404
+
+
+def test_no_db_lock_during_ai_and_concurrent_edit_409():
+    """Another tab saves while the AI is thinking: the row must not be locked, and the stale write must lose."""
+    cid = new_chat()
+
+    def other_tab_writes(prompt, schema):
+        with psycopg.connect(chatbot_settings.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("SET lock_timeout = '1s'")
+            conn.execute("UPDATE vds_chat SET title = 'other tab', updated_at = now() WHERE id = %s", (cid,))
+        return LONG if schema is DataMap else Request(target="pm25")
+    app.dependency_overrides[vds_router.get_ask] = lambda: other_tab_writes
+    r = client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25"})
+    assert r.status_code == 409
+    chat = client.get(f"/vds/chats/{cid}").json()
+    assert chat["title"] == "other tab" and chat["messages"] == []
+
+
+def test_missing_data_file_503(monkeypatch, tmp_path):
+    monkeypatch.setattr(vds_router.settings, "VDS_DATA_PATH", tmp_path / "nope.csv")
+    cid = new_chat()
+    script()
+    r = client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25"})
+    assert r.status_code == 503 and "VDS_DATA_PATH" in r.json()["detail"]

@@ -228,6 +228,7 @@ Settings classes use `pydantic-settings` and read `backend/.env`. Missing requir
 | `DATABASE_URL` | Inventory + chatbot. **Required** |
 | `OPENROUTER_API_KEY` | Chatbot and evals (get one at https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL`, `OPENROUTER_PROVIDER` | Chatbot model and the providers it is pinned to (comma-separated, no fallbacks; empty = OpenRouter routes). Defaults: `z-ai/glm-5.3-flash`, `open-inference/fp4,wafer/us` |
+| `VDS_DATA_PATH`, `VDS_OUT_DIR` | VDS chat (`/vds`): the one CSV every hypothesis chat forecasts from, and where approved configs are saved (one folder per chat). Defaults: `backend/vds/data-profiling-test/data.csv` (not committed; copy it in or point this elsewhere, or every message returns 503), `data/vds/hypotheses/` |
 | `MLFLOW_TRACKING_URI` | Optional. Traces every chatbot run to the MLflow experiment `chatbot` (dev: `http://localhost:5001`). Unset = no tracing |
 
 ---
