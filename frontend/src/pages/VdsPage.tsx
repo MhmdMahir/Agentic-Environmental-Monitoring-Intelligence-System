@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, CheckIcon, FlaskConicalIcon, PlusIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, CircleCheckIcon, CircleXIcon, FlaskConicalIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -27,6 +27,16 @@ const suggestions = [
 
 type ChatSummary = { id: string; title: string; state: string; updated_at: string };
 type ChatMessage = { role: "user" | "assistant"; content: string };
+// GET /vds/chats/{id}/runs: one training job per approved config, status read from MLflow (backend/vds/tasks.py).
+type Run = {
+  model_name: string;
+  run_id: string;
+  status: "queued" | "running" | "done" | "failed";
+  stage: string | null;
+  error: string | null;
+  error_model: number | null;
+  error_baseline: number | null;
+};
 
 const json = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -116,6 +126,38 @@ function BlockedCard({ block }: { block: Extract<Block, { kind: "blocked" }> }) 
       <div className="text-sm">
         <p className="font-medium">Can't forecast {block.title}</p>
         <p className="mt-1 text-muted-foreground">{block.reason}</p>
+      </div>
+    </div>
+  );
+}
+
+function TrainingCard({ run }: { run: Run }) {
+  const busy = run.status === "queued" || run.status === "running";
+  const beat = run.error_model !== null && run.error_baseline !== null && run.error_model < run.error_baseline;
+  const Icon = busy ? LoaderCircleIcon : run.status === "failed" ? CircleXIcon : CircleCheckIcon;
+  return (
+    <div className="flex w-full gap-3 rounded-xl border bg-zinc-50 p-4 dark:bg-card">
+      <Icon
+        className={cn(
+          "mt-0.5 size-5 shrink-0",
+          busy && "animate-spin text-muted-foreground",
+          run.status === "failed" && "text-destructive",
+          run.status === "done" && (beat ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"),
+        )}
+        aria-hidden="true"
+      />
+      <div className="text-sm">
+        <p className="font-medium">{run.model_name}</p>
+        <p className="mt-1 text-muted-foreground">
+          {run.status === "queued" && "Queued: waiting for the training worker"}
+          {run.status === "running" && `Training: ${run.stage ?? "starting"}`}
+          {run.status === "failed" && `Training failed: ${run.error ?? "unknown error"}`}
+          {run.status === "done" &&
+            (run.error_model !== null && run.error_baseline !== null
+              ? `Ready. Typical error ${run.error_model.toFixed(1)} vs ${run.error_baseline.toFixed(1)} for "same as now". ` +
+                (beat ? "Beat the simple guess." : "Didn't beat the simple guess.")
+              : "Ready.")}
+        </p>
       </div>
     </div>
   );
@@ -221,7 +263,32 @@ export default function VdsPage() {
     if (event.key === "Enter" && !event.shiftKey) send(event);
   }
 
+  const [runsOf, setRunsOf] = useState<{ chat: string; runs: Run[] }>({ chat: "", runs: [] });
+
+  // A finished chat shows its training jobs; poll every 5 s until none is queued or running.
+  // The cleanup stops the poll when the user switches chats, so a late response can't land in another chat.
+  useEffect(() => {
+    if (state !== "done" || !activeId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () =>
+      api<Run[]>(`/vds/chats/${activeId}/runs`).then(
+        (r) => {
+          if (stopped) return;
+          setRunsOf({ chat: activeId, runs: r });
+          if (r.some((x) => x.status === "queued" || x.status === "running")) timer = setTimeout(tick, 5000);
+        },
+        (e: Error) => !stopped && setError(e.message),
+      );
+    tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [activeId, state]);
+
   const done = state === "done";
+  const runs = done && runsOf.chat === activeId ? runsOf.runs : [];
 
   return (
     <div className="flex h-full w-full">
@@ -380,6 +447,14 @@ export default function VdsPage() {
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
+        ) : null}
+
+        {runs.length ? (
+          <div className="flex flex-col gap-2">
+            {runs.map((run) => (
+              <TrainingCard key={run.run_id} run={run} />
+            ))}
+          </div>
         ) : null}
 
         {done ? (
