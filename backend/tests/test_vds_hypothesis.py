@@ -221,3 +221,19 @@ def test_model_name_normalises_horizon_and_empty_slug(tmp_path):
     [d] = build(Request(target="pm25", groups=["北京"], horizon="24 hours", tolerance=3.0), w, LONG, f, tmp_path, "q")
     name = d.config["model_name"]
     assert " " not in name and "--" not in name and name.endswith("1-day-forecast")
+
+
+def test_session_round_trips_without_ai(tmp_path):
+    import json
+    p = make_long_csv(tmp_path / "l.csv")
+    s = Session(p, tmp_path, scripted(LONG, Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0)))
+    s.respond("pm25 at A 24h within 3")
+    state = json.loads(json.dumps(s.to_state()))
+
+    def ask(prompt, schema):
+        assert schema is Request, "restoring must not re-read the data map"
+        return Request(target="pm25", groups=["A"], horizon="6h", tolerance=3.0)
+
+    r = Session.from_state(p, tmp_path, ask, state)
+    assert r.state == "review" and r.question == "pm25 at A 24h within 3"
+    assert "6h ahead" in r.respond("make it 6h") and r.state == "review"

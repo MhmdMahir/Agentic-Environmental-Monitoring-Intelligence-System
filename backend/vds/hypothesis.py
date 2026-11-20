@@ -195,15 +195,28 @@ def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_d
 class Session:
     """One conversation: question -> (clarifying questions) -> cards -> edits -> saved configs."""
 
-    def __init__(self, data_path: Path, out_dir: Path, ask: Ask):
+    def __init__(self, data_path: Path, out_dir: Path, ask: Ask, dm: DataMap | None = None):
         df = pd.read_csv(data_path)
         self.ask, self.out_dir = ask, Path(out_dir)
-        self.dm = infer_datamap(df, ask)
+        self.dm = dm or infer_datamap(df, ask)  # a restored session reuses its map: no AI call
         self.wide = to_wide(df, self.dm)
         self.freq = infer_frequency(self.wide, self.dm)
         self.targets, self.group_names = measurements(self.wide, self.dm), groups(self.wide, self.dm)
         self.request, self.question, self.drafts = Request(), "", []
         self.state: Literal["new", "asked", "review", "done"] = "new"
+
+    def to_state(self) -> dict:
+        """JSON-safe snapshot; from_state() rebuilds the session from it without calling the AI."""
+        return {"datamap": self.dm.model_dump(), "request": self.request.model_dump(), "question": self.question,
+                "drafts": [d.model_dump() for d in self.drafts], "state": self.state}
+
+    @classmethod
+    def from_state(cls, data_path: Path, out_dir: Path, ask: Ask, state: dict) -> "Session":
+        s = cls(data_path, out_dir, ask, DataMap.model_validate(state["datamap"]))
+        s.request = Request.model_validate(state["request"])
+        s.question, s.state = state["question"], state["state"]
+        s.drafts = [Draft.model_validate(d) for d in state["drafts"]]
+        return s
 
     def datamap_summary(self) -> str:
         dm = self.dm
