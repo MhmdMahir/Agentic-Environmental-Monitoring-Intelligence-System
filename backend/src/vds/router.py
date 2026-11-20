@@ -46,6 +46,12 @@ def get_ask():
     return _ask()
 
 
+def get_enqueue():
+    from vds.tasks import enqueue  # lazy: needs the VDS deps
+
+    return enqueue
+
+
 def _uuid(chat_id: str) -> uuid.UUID:
     try:
         return uuid.UUID(chat_id)
@@ -95,8 +101,10 @@ def delete_chat(chat_id: str, user: dict = Depends(chatbot)):
 
 
 @router.post("/chats/{chat_id}/messages")
-def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), ask=Depends(get_ask)):
+def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), ask=Depends(get_ask),
+                 enqueue=Depends(get_enqueue)):
     from vds.hypothesis import Session
+    from vds.tasks import create_run, fail_run
 
     if not settings.VDS_DATA_PATH.exists():
         raise HTTPException(503, f"VDS data file not found at {settings.VDS_DATA_PATH}. Set VDS_DATA_PATH.")
@@ -119,14 +127,41 @@ def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), a
     except Exception:
         log.exception("VDS agent failed on chat %s", row["id"])
         raise HTTPException(502, "The VDS agent failed. Please try again.")
+    runs = []
+    for path in s.saved:  # approval: queue one training job per saved config before the chat is marked done
+        run_id = create_run(Path(path).stem)
+        try:
+            enqueue(path, run_id)
+        except Exception:
+            # ponytail: jobs already queued for earlier configs stay queued; a retry queues them again
+            log.exception("Could not queue training for chat %s", row["id"])
+            fail_run(run_id, "training queue unavailable")
+            raise HTTPException(503, "Training queue unavailable. Try approving again.")
+        runs.append({"model_name": Path(path).stem, "run_id": run_id})
     messages = row["messages"] + [{"role": "user", "content": body.text}, {"role": "assistant", "content": reply}]
     with get_pool().connection() as conn:
         saved = conn.execute(
-            "UPDATE vds_chat SET session = %(session)s, messages = %(messages)s, state = %(state)s, "
+            "UPDATE vds_chat SET session = %(session)s, messages = %(messages)s, state = %(state)s, runs = runs || %(runs)s, "
             "title = CASE WHEN title = '' THEN %(title)s ELSE title END, updated_at = now() "
             "WHERE id = %(id)s AND updated_at = %(seen)s",
-            {"session": Jsonb(s.to_state()), "messages": Jsonb(messages), "state": s.state,
+            {"session": Jsonb(s.to_state()), "messages": Jsonb(messages), "state": s.state, "runs": Jsonb(runs),
              "title": body.text[:80], "id": row["id"], "seen": row["updated_at"]}).rowcount
     if not saved:
         raise HTTPException(409, "This chat changed in another tab. Reload it and try again.")
     return {"reply": reply, "state": s.state}
+
+
+@router.get("/chats/{chat_id}/runs")
+def list_runs(chat_id: str, user: dict = Depends(chatbot)):
+    from vds.tasks import run_status
+
+    with get_pool().connection() as conn:
+        row = conn.execute("SELECT runs FROM vds_chat WHERE id = %(id)s AND owner = %(owner)s AND username = %(username)s",
+                           {"id": _uuid(chat_id), **_who(user)}).fetchone()
+    if not row:
+        raise HTTPException(404, "Chat not found")
+    try:
+        return [{**r, **run_status(r["run_id"])} for r in row["runs"]]
+    except Exception:
+        log.exception("MLflow status read failed for chat %s", chat_id)
+        raise HTTPException(502, "Can't reach MLflow.")

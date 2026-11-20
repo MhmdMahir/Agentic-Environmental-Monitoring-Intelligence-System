@@ -1,3 +1,6 @@
+from pathlib import Path
+
+import mlflow
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +10,7 @@ from src.auth.dependencies import current_user
 from src.chatbot.config import chatbot_settings
 from src.main import app
 from src.vds import router as vds_router
+from vds import tasks
 from vds.datamap import DataMap
 from vds.hypothesis import Request
 
@@ -17,7 +21,8 @@ LONG = DataMap(time_column="datetime_utc", group_column="station_name", layout="
 
 
 @pytest.fixture(autouse=True)
-def setup(tmp_path, monkeypatch):
+def setup(tmp_path, monkeypatch, mlflow_tmp):
+    monkeypatch.setattr(tasks, "EXPERIMENT", "vds-test")
     monkeypatch.setattr(vds_router.settings, "VDS_DATA_PATH", make_long_csv(tmp_path / "l.csv"))
     monkeypatch.setattr(vds_router.settings, "VDS_OUT_DIR", tmp_path / "out")
     with psycopg.connect(chatbot_settings.DATABASE_URL, autocommit=True) as conn:
@@ -83,12 +88,35 @@ def test_delete():
     assert client.get(f"/vds/chats/{cid}").status_code == 404
 
 
+def fake_queue(fail=False) -> list:
+    calls = []
+
+    def enqueue(path, run_id):
+        if fail:
+            raise ConnectionError("redis down")
+        calls.append((path, run_id))
+    app.dependency_overrides[vds_router.get_enqueue] = lambda: enqueue
+    return calls
+
+
+REQ = Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0)
+
+
+def review(cid):
+    script(LONG, REQ)
+    assert client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25 at A 24h within 3"}).json()["state"] == "review"
+
+
+def approve(cid):
+    script(REQ.model_copy(update={"approved": True}))
+    return client.post(f"/vds/chats/{cid}/messages", json={"text": "looks good"})
+
+
 def test_done_chat_409():
     cid = new_chat()
-    script(LONG, Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0),
-           Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0, approved=True))
-    client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25 at A 24h within 3"})
-    r = client.post(f"/vds/chats/{cid}/messages", json={"text": "looks good"}).json()
+    fake_queue()
+    review(cid)
+    r = approve(cid).json()
     assert r["state"] == "done" and "Saved" in r["reply"]
     assert client.post(f"/vds/chats/{cid}/messages", json={"text": "more"}).status_code == 409
 
@@ -137,3 +165,40 @@ def test_missing_data_file_503(monkeypatch, tmp_path):
     script()
     r = client.post(f"/vds/chats/{cid}/messages", json={"text": "pm25"})
     assert r.status_code == 503 and "VDS_DATA_PATH" in r.json()["detail"]
+
+
+def test_approval_queues_training():
+    cid = new_chat()
+    calls = fake_queue()
+    review(cid)
+    assert approve(cid).json()["state"] == "done"
+    assert len(calls) == 1
+    path, rid = calls[0]
+    assert path.endswith(".json") and Path(path).exists()
+    runs = client.get(f"/vds/chats/{cid}/runs").json()
+    assert [(r["run_id"], r["model_name"], r["status"]) for r in runs] == [(rid, Path(path).stem, "queued")]
+
+
+def test_queue_down_503_keeps_review():
+    cid = new_chat()
+    review(cid)
+    fake_queue(fail=True)
+    r = approve(cid)
+    assert r.status_code == 503 and "queue" in r.json()["detail"]
+    assert client.get(f"/vds/chats/{cid}").json()["state"] == "review"
+    assert client.get(f"/vds/chats/{cid}/runs").json() == []
+    orphan = mlflow.search_runs(search_all_experiments=True, output_format="list")[0]
+    assert orphan.info.status == "FAILED" and orphan.data.tags["error"] == "training queue unavailable"
+    fake_queue()
+    assert approve(cid).json()["state"] == "done"
+    assert len(client.get(f"/vds/chats/{cid}/runs").json()) == 1
+
+
+def test_runs_other_user_404():
+    cid = new_chat()
+    login(name="bob")
+    assert client.get(f"/vds/chats/{cid}/runs").status_code == 404
+
+
+def test_runs_empty_before_approval():
+    assert client.get(f"/vds/chats/{new_chat()}/runs").json() == []

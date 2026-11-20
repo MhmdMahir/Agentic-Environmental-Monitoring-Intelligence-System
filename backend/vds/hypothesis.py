@@ -203,6 +203,7 @@ class Session:
         self.freq = infer_frequency(self.wide, self.dm)
         self.targets, self.group_names = measurements(self.wide, self.dm), groups(self.wide, self.dm)
         self.request, self.question, self.drafts = Request(), "", []
+        self.saved: list[str] = []  # config paths written by the approving turn; not persisted
         self.state: Literal["new", "asked", "review", "done"] = "new"
 
     def to_state(self) -> dict:
@@ -267,7 +268,7 @@ class Session:
                 p = self.out_dir / f"{d.config['model_name']}.json"
                 p.write_text(json.dumps(d.config, indent=2))
                 paths.append(str(p))
-        self.state = "done"
+        self.state, self.saved = "done", paths
         return "Saved:\n" + "\n".join(paths)
 
 
