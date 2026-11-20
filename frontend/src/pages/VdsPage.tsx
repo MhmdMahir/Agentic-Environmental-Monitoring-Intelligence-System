@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, SparklesIcon } from "lucide-react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUpIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -18,195 +18,248 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 
+// Backend: backend/src/vds/router.py. The agent behind it: backend/vds/HYPOTHESIS_AGENT.md.
 const suggestions = [
-  "What can you help me with?",
-  "Summarize today's sensor readings",
-  "Explain how VDS works",
+  "What will PM2.5 be at KLCC tomorrow?",
+  "Forecast pm1 for Mont Kiara for the next 6 hours",
+  "Can we predict PM2.5 at TTDI 3 hours ahead?",
 ];
 
-const questions = [
-  { label: "What's your goal?", options: ["Learn", "Troubleshoot", "Get a summary"] },
-  { label: "How much detail?", options: ["Brief", "Detailed"] },
-  { label: "Preferred format?", options: ["Bullets", "Paragraph", "Table"] },
-];
+type ChatSummary = { id: string; title: string; state: string; updated_at: string };
+type ChatMessage = { role: "user" | "assistant"; content: string };
 
-type ChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  questionnaire?: boolean;
-};
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
 
-function Questionnaire({ onSubmit }: { onSubmit: (summary: string) => void }) {
-  const [answers, setAnswers] = useState<string[]>([]);
-  const [done, setDone] = useState(false);
-  const complete = questions.every((_, i) => answers[i]);
-
-  function submit() {
-    setDone(true);
-    onSubmit(questions.map((q, i) => `${q.label} ${answers[i]}`).join("\n"));
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (!r.ok) {
+    const detail = await r.json().then((b) => b.detail, () => null);
+    throw new Error(typeof detail === "string" ? detail : `Request failed (${r.status})`);
   }
-
-  return (
-    <div className="flex w-full flex-col gap-4 rounded-xl border bg-zinc-50 p-4 dark:bg-card">
-      {questions.map((q, i) => (
-        <fieldset key={q.label} disabled={done} className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">{q.label}</legend>
-          <div className="flex flex-wrap gap-2">
-            {q.options.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={answers[i] === option}
-                onClick={() =>
-                  setAnswers((prev) => Object.assign([...prev], { [i]: option }))
-                }
-                className={cn(
-                  "rounded-lg border px-3 py-1.5 text-sm transition-colors hover:bg-muted disabled:pointer-events-none",
-                  answers[i] === option && "border-primary bg-muted font-medium",
-                )}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      <Button className="w-fit" disabled={!complete || done} onClick={submit}>
-        {done ? "Submitted" : "Submit"}
-      </Button>
-    </div>
-  );
+  return r.status === 204 ? (undefined as T) : r.json();
 }
 
-// Frontend-only: no model behind this. A prompt gets a clarifying questionnaire, then a canned reply.
 export default function VdsPage() {
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [state, setState] = useState("new");
   const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
-  function reply(message: Omit<ChatMessage, "id" | "role">) {
-    setTimeout(
-      () =>
-        setMessages((prev) => [
-          ...prev,
-          { id: crypto.randomUUID(), role: "assistant", ...message },
-        ]),
-      600,
-    );
+  const refreshChats = () =>
+    api<ChatSummary[]>("/vds/chats").then(setChats, (e: Error) => setError(e.message));
+
+  useEffect(() => {
+    refreshChats();
+  }, []);
+
+  function newChat() {
+    setActiveId(null);
+    setMessages([]);
+    setState("new");
+    setError("");
   }
 
-  function addUser(content: string) {
-    setMessages((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), role: "user", content },
-    ]);
+  async function openChat(id: string) {
+    setError("");
+    try {
+      const chat = await api<{ messages: ChatMessage[]; state: string }>(`/vds/chats/${id}`);
+      setActiveId(id);
+      setMessages(chat.messages);
+      setState(chat.state);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
-  function send(event?: FormEvent, text = input) {
+  async function deleteChat(id: string) {
+    try {
+      await api(`/vds/chats/${id}`, { method: "DELETE" });
+      if (id === activeId) newChat();
+      refreshChats();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function send(event?: FormEvent, text = input) {
     event?.preventDefault();
     const content = text.trim();
-    if (!content) return;
-    addUser(content);
+    if (!content || sending) return;
+    setError("");
+    setSending(true);
     setInput("");
-    reply({
-      content: "Before I answer, a few quick questions:",
-      questionnaire: true,
-    });
-  }
-
-  function answerQuestionnaire(summary: string) {
-    addUser(summary);
-    reply({ content: "Thanks! This is a demo reply. A real model isn't connected yet." });
+    setMessages((prev) => [...prev, { role: "user", content }]);
+    try {
+      // Like Claude: "New chat" only clears the screen; the chat is created on its first message.
+      const id = activeId ?? (await api<{ id: string }>("/vds/chats", json("POST"))).id;
+      setActiveId(id);
+      const r = await api<{ reply: string; state: string }>(
+        `/vds/chats/${id}/messages`,
+        json("POST", { text: content }),
+      );
+      setMessages((prev) => [...prev, { role: "assistant", content: r.reply }]);
+      setState(r.state);
+    } catch (e) {
+      // The backend didn't save this turn, so take the message back and let the user retry.
+      setMessages((prev) => prev.slice(0, -1));
+      setInput(content);
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+      refreshChats();
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) send(event);
   }
 
-  return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 px-4 py-6 md:px-8">
-      {messages.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <SparklesIcon className="size-8 text-muted-foreground" />
-          <h1 className="font-serif text-3xl leading-snug tracking-tight">
-            Hi, how can I help?
-          </h1>
-          <p className="text-lg text-muted-foreground">
-            Ask me anything to get started.
-          </p>
-          <div className="mt-4 grid w-full gap-3 sm:grid-cols-3">
-            {suggestions.map((question) => (
-              <button
-                key={question}
-                type="button"
-                onClick={() => send(undefined, question)}
-                className="rounded-xl border bg-zinc-50 p-4 text-left text-sm transition-colors hover:bg-muted dark:bg-card dark:hover:bg-muted"
-              >
-                {question}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
-          <MessageScroller className="flex-1">
-            <MessageScrollerViewport>
-              <MessageScrollerContent>
-                {messages.map((message) => (
-                  <MessageScrollerItem
-                    key={message.id}
-                    messageId={message.id}
-                    scrollAnchor={message.role === "user"}
-                  >
-                    <Message align={message.role === "user" ? "end" : "start"}>
-                      <MessageContent>
-                        <div
-                          className={
-                            message.role === "user"
-                              ? "w-fit self-end rounded-2xl bg-muted px-4 py-2.5 whitespace-pre-wrap"
-                              : "w-fit py-2.5 whitespace-pre-wrap"
-                          }
-                        >
-                          {message.content}
-                        </div>
-                        {message.questionnaire ? (
-                          <Questionnaire onSubmit={answerQuestionnaire} />
-                        ) : null}
-                      </MessageContent>
-                    </Message>
-                  </MessageScrollerItem>
-                ))}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-            <MessageScrollerButton />
-          </MessageScroller>
-        </MessageScrollerProvider>
-      )}
+  const done = state === "done";
 
-      <form onSubmit={send}>
-        <InputGroup className="rounded-2xl">
-          <InputGroupTextarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Send a message…"
-            aria-label="Message"
-            rows={1}
-          />
-          <InputGroupAddon align="block-end" className="justify-end">
-            <InputGroupButton
-              type="submit"
-              variant="default"
-              size="icon-sm"
-              className="rounded-full"
-              disabled={!input.trim()}
-              aria-label="Send"
+  return (
+    <div className="flex h-full w-full">
+      <aside className="hidden w-60 shrink-0 flex-col gap-2 border-r p-3 md:flex">
+        <Button variant="outline" className="justify-start gap-2" onClick={newChat}>
+          <PlusIcon className="size-4" /> New chat
+        </Button>
+        <nav aria-label="VDS chats" className="flex flex-col gap-0.5 overflow-y-auto">
+          {chats.map((chat) => (
+            <div
+              key={chat.id}
+              className={cn(
+                "group flex items-center rounded-lg text-sm hover:bg-muted",
+                chat.id === activeId && "bg-muted font-medium",
+              )}
             >
-              <ArrowUpIcon />
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
-      </form>
+              <button
+                type="button"
+                onClick={() => openChat(chat.id)}
+                className="min-w-0 flex-1 truncate px-3 py-2 text-left"
+                aria-current={chat.id === activeId ? "page" : undefined}
+              >
+                {chat.title || "New chat"}
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteChat(chat.id)}
+                className="mr-1 rounded p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100"
+                aria-label={`Delete ${chat.title || "chat"}`}
+              >
+                <Trash2Icon className="size-3.5" />
+              </button>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 px-4 py-6 md:px-8">
+        {messages.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <SparklesIcon className="size-8 text-muted-foreground" />
+            <h1 className="font-serif text-3xl leading-snug tracking-tight">
+              What should we forecast?
+            </h1>
+            <p className="text-lg text-muted-foreground">
+              Ask a forecast question and I'll turn it into a hypothesis you can train.
+            </p>
+            <div className="mt-4 grid w-full gap-3 sm:grid-cols-3">
+              {suggestions.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  onClick={() => send(undefined, question)}
+                  className="rounded-xl border bg-zinc-50 p-4 text-left text-sm transition-colors hover:bg-muted dark:bg-card dark:hover:bg-muted"
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+            <MessageScroller className="flex-1">
+              <MessageScrollerViewport>
+                <MessageScrollerContent>
+                  {[...messages, ...(sending ? [{ role: "assistant", content: "Thinking…" } as const] : [])].map(
+                    (message, i) => (
+                      <MessageScrollerItem
+                        key={`${activeId}-${i}`}
+                        messageId={`${activeId}-${i}`}
+                        scrollAnchor={message.role === "user"}
+                      >
+                        <Message align={message.role === "user" ? "end" : "start"}>
+                          <MessageContent>
+                            <div
+                              className={
+                                message.role === "user"
+                                  ? "w-fit self-end rounded-2xl bg-muted px-4 py-2.5 whitespace-pre-wrap"
+                                  : cn(
+                                      "w-fit py-2.5 whitespace-pre-wrap",
+                                      sending && i === messages.length && "text-muted-foreground",
+                                    )
+                              }
+                            >
+                              {message.content}
+                            </div>
+                          </MessageContent>
+                        </Message>
+                      </MessageScrollerItem>
+                    ),
+                  )}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
+        )}
+
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+
+        {done ? (
+          <div className="flex items-center justify-between rounded-2xl border p-3 text-sm text-muted-foreground">
+            This hypothesis is saved. Start a new chat for another one.
+            <Button size="sm" onClick={newChat}>
+              New chat
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={send}>
+            <InputGroup className="rounded-2xl">
+              <InputGroupTextarea
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Ask a forecast question…"
+                aria-label="Message"
+                rows={1}
+              />
+              <InputGroupAddon align="block-end" className="justify-end">
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  size="icon-sm"
+                  className="rounded-full"
+                  disabled={!input.trim() || sending}
+                  aria-label="Send"
+                >
+                  <ArrowUpIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
