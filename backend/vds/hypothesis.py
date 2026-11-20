@@ -3,14 +3,17 @@
 SOP: docs/vds/hypothesis-agent-sop.md. The AI is called only to read the table layout (vds.datamap)
 and to turn user text into a Request (parse). Everything else is plain code.
 """
+import argparse
+import json
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel
 
 from vds.checks import run_checks
 from vds.config import Config
-from vds.datamap import Ask, DataMap, group_frame, groups, measurements, slug
+from vds.datamap import Ask, DataMap, group_frame, groups, infer_datamap, infer_frequency, measurements, slug, to_wide
 
 SLOTS = ("horizon", "groups", "tolerance")
 
@@ -155,3 +158,86 @@ def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_d
         }).model_dump(mode="json", exclude_none=True)
         drafts.append(Draft(group=group, card=card, config=config))
     return drafts
+
+
+class Session:
+    """One conversation: question -> (clarifying questions) -> cards -> edits -> saved configs."""
+
+    def __init__(self, data_path: Path, out_dir: Path, ask: Ask):
+        df = pd.read_csv(data_path)
+        self.ask, self.out_dir = ask, Path(out_dir)
+        self.dm = infer_datamap(df, ask)
+        self.wide = to_wide(df, self.dm)
+        self.freq = infer_frequency(self.wide, self.dm)
+        self.targets, self.group_names = measurements(self.wide, self.dm), groups(self.wide, self.dm)
+        self.request, self.question, self.drafts = Request(), "", []
+        self.state: Literal["new", "asked", "review", "done"] = "new"
+
+    def datamap_summary(self) -> str:
+        dm = self.dm
+        return (f"time column : {dm.time_column}\ngroup column: {dm.group_column}\nlayout      : {dm.layout}\n"
+                f"frequency   : {human(self.freq)}\nmeasurements: {', '.join(self.targets)}\n"
+                f"groups      : {', '.join(self.group_names) or '-'}")
+
+    def respond(self, text: str) -> str:
+        self.question = self.question or text
+        r = parse(text, self.request, self.targets, self.group_names, self.ask)
+        if not r.is_forecast:
+            return (f"I can only build forecasts right now. "
+                    f"Did you want to forecast {r.target or 'one of: ' + ', '.join(self.targets)}?")
+        if r.unknown_names:
+            names, r.unknown_names = r.unknown_names, []
+            self.request = r
+            return (f"I couldn't find {', '.join(names)}. "
+                    f"Available measurements: {', '.join(self.targets)}"
+                    + (f"; places: {', '.join(self.group_names)}" if self.group_names else ""))
+        if r.target is None:
+            self.request = r
+            return f"Which measurement should I forecast? Options: {', '.join(self.targets)}"
+        if self.state == "review" and r.approved:
+            return self._save()
+        r.approved = False
+        self.request = r
+        d = defaults(self.wide, self.dm, r.target)
+        missing = missing_slots(r, has_groups=bool(self.group_names))
+        if missing and self.state == "new":
+            self.state = "asked"
+            return clarifying_questions(missing, r.target, d, self.group_names)
+        for slot in missing:  # one round of questions only; the rest take defaults
+            setattr(r, slot, d[slot])
+        return self._build()
+
+    def _build(self) -> str:
+        self.drafts = build(self.request, self.wide, self.dm, self.freq, self.out_dir, self.question)
+        self.state = "review" if any(d.config for d in self.drafts) else "asked"
+        parts = [d.card if d.config else f"{d.card}\n  blocked: {d.blocked_reason}" for d in self.drafts]
+        tail = "Reply with changes, or 'looks good' to save." if self.state == "review" \
+            else "Try a shorter horizon or another place."
+        return "\n\n".join(parts + [tail])
+
+    def _save(self) -> str:
+        paths = []
+        for d in self.drafts:
+            if d.config:
+                p = self.out_dir / f"{d.config['model_name']}.json"
+                p.write_text(json.dumps(d.config, indent=2))
+                paths.append(str(p))
+        self.state = "done"
+        return "Saved:\n" + "\n".join(paths)
+
+
+def make_ask() -> Ask:
+    from src.chatbot.model import make_model  # lazy: needs backend/.env (OpenRouter key)
+    m = make_model(temperature=0, thinking_budget=0)
+    return lambda prompt, schema: m.with_structured_output(schema).invoke(prompt)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Turn a forecast question into a vds.train config.")
+    ap.add_argument("--data", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    a = ap.parse_args()
+    s = Session(a.data, a.out, make_ask())
+    print(s.datamap_summary(), "\n\nAsk a forecast question (empty line to quit).")
+    while s.state != "done" and (text := input("> ").strip()):
+        print(s.respond(text), "\n")

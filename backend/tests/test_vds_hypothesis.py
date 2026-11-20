@@ -3,7 +3,7 @@ from vds_fixture import make_long_csv
 
 from vds.config import Config
 from vds.datamap import DataMap, infer_frequency, to_wide
-from vds.hypothesis import Request, build, clarifying_questions, defaults, missing_slots, parse
+from vds.hypothesis import Request, Session, build, clarifying_questions, defaults, missing_slots, parse
 
 LONG = DataMap(time_column="datetime_utc", group_column="station_name", layout="long",
                long_name_column="parameter", long_value_column="value")
@@ -74,3 +74,50 @@ def test_model_name_is_slugged(tmp_path):
     r = Request(target="pm25", groups=["Taman Tun Dr. Ismail"], horizon="24h", tolerance=3.0)
     [d] = build(r, w, LONG, f, tmp_path, "q")
     assert d.config["model_name"] == "pm25-taman-tun-dr-ismail-24h-forecast"
+
+
+def scripted(*objs):
+    it = iter(objs)
+    return lambda p, s: next(it)
+
+
+def test_full_flow_ask_then_review_then_save(tmp_path):
+    s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path, scripted(
+        LONG,
+        Request(target="pm25"),
+        Request(target="pm25", groups=["A"], horizon="24h"),
+        Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0, approved=True)))
+    assert "1." in s.respond("forecast pm25") and s.state == "asked"
+    assert "We believe" in s.respond("A, 24h") and s.state == "review"
+    out = s.respond("looks good")
+    saved = tmp_path / "pm25-a-24h-forecast.json"
+    assert s.state == "done" and str(saved) in out
+    assert Config.model_validate_json(saved.read_text()).meta.prompt == "forecast pm25"
+
+
+def test_not_forecast_redirects(tmp_path):
+    s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path, scripted(LONG, Request(is_forecast=False)))
+    assert "only build forecasts" in s.respond("why is pm25 high?") and s.state == "new"
+
+
+def test_unknown_place_lists_available(tmp_path):
+    s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path,
+                scripted(LONG, Request(target="pm25", groups=["Cheras"])))
+    out = s.respond("pm25 in Cheras")
+    assert "Cheras" in out and "Sparse" in out and s.state == "new"
+
+
+def test_edit_rebuilds_card(tmp_path):
+    s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path, scripted(
+        LONG,
+        Request(target="pm25", groups=["A"], horizon="24h", tolerance=3.0),
+        Request(target="pm25", groups=["A"], horizon="6h", tolerance=3.0)))
+    s.respond("pm25 at A 24h within 3")
+    card = s.respond("make it 6 hours")
+    assert "6h ahead" in card and s.state == "review"
+
+
+def test_all_blocked_goes_back_to_asking(tmp_path):
+    s = Session(make_long_csv(tmp_path / "l.csv"), tmp_path,
+                scripted(LONG, Request(target="pm25", groups=["Sparse"], horizon="7D", tolerance=3.0)))
+    assert "Not enough history" in s.respond("pm25 at Sparse next week") and s.state == "asked"
