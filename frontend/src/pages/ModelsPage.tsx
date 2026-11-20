@@ -191,7 +191,11 @@ export default function ModelsPage() {
       {versions === null ? (
         error ? null : <p className="text-sm text-muted-foreground">Loading…</p>
       ) : shown.length === 0 ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">No models yet.</p>
+        <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
+          {versions.length === 0
+            ? "No models yet. Approve a hypothesis in VDS to train one."
+            : `Nothing in ${TABS.find((t) => t.key === tab)?.label.toLowerCase()}.`}
+        </p>
       ) : (
         <>
           <div className="hidden rounded-xl border lg:block">

@@ -4,6 +4,7 @@ Worker (from backend/):
     .venv/bin/celery -A vds.tasks worker -Q training --concurrency=1  (reads MLFLOW_TRACKING_URI from backend/.env)
 """
 import os
+import threading
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -100,15 +101,23 @@ def _version_row(client: MlflowClient, v) -> dict:
 def list_versions() -> list[dict]:
     """Every version of every registered model, newest first."""
     client = MlflowClient()
-    # ponytail: one get_run per version; paginate / cache if the registry grows past a few hundred versions
-    versions = [v for m in client.search_registered_models() for v in client.search_model_versions(f"name='{m.name}'")]
+    # ponytail: one get_run per version, one search capped at 10k versions; paginate / cache if the registry grows
+    versions = list(client.search_model_versions(max_results=10000))  # unfiltered: names may contain quotes
     versions.sort(key=lambda v: v.creation_timestamp, reverse=True)
     return [_version_row(client, v) for v in versions]
 
 
 def review_version(name: str, version: str, decision: Literal["approved", "rejected"], reviewer: str) -> dict:
     """Record a review decision. Approving puts the model's previously approved version back to pending."""
-    client = MlflowClient()
+    with _review_lock:
+        return _review(MlflowClient(), name, version, decision, reviewer)
+
+
+# ponytail: one lock per API process; two API processes would need a Postgres advisory lock instead
+_review_lock = threading.Lock()
+
+
+def _review(client: MlflowClient, name: str, version: str, decision: str, reviewer: str) -> dict:
     try:
         v = client.get_model_version(name, version)
     except MlflowException as e:
@@ -116,8 +125,8 @@ def review_version(name: str, version: str, decision: Literal["approved", "rejec
             raise LookupError(f"{name} v{version}") from e
         raise
     if decision == "approved":
-        for other in client.search_model_versions(f"name='{name}'"):
-            if str(other.version) != str(version) and other.tags.get("status") == "approved":
+        for other in client.search_model_versions(max_results=10000):  # filtered in Python: names may contain quotes
+            if other.name == name and str(other.version) != str(version) and other.tags.get("status") == "approved":
                 client.set_model_version_tag(name, other.version, "status", "pending_review")
     for key, value in {"status": decision, "reviewed_by": reviewer,
                        "reviewed_at": datetime.now(UTC).isoformat()}.items():

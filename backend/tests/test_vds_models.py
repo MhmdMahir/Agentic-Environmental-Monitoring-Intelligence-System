@@ -29,7 +29,7 @@ def register(name, mae=1.0, baseline=2.0, prompt="q", with_run=True) -> str:
             mlflow.log_metrics({"mae": mae, "baseline_mae": baseline})
             mlflow.set_tag("vds.prompt", prompt)
         run_id = r.info.run_id
-    if not c.search_registered_models(f"name='{name}'"):
+    if name not in {m.name for m in c.search_registered_models()}:
         c.create_registered_model(name)
     v = c.create_model_version(name, source=f"runs:/{run_id}/model" if run_id else "file:///tmp/m", run_id=run_id)
     c.set_model_version_tag(name, v.version, "status", "pending_review")
@@ -92,3 +92,32 @@ def test_mlflow_down_502(monkeypatch):
         raise ConnectionError("mlflow down")
     monkeypatch.setattr(tasks, "list_versions", down)
     assert client.get("/vds/models").status_code == 502
+
+
+def test_quote_in_model_name_lists_and_reviews():
+    register("o'brien")
+    register("m")
+    assert {r["name"] for r in client.get("/vds/models").json()} == {"o'brien", "m"}
+    assert review("o'brien", "1", "approved").json()["status"] == "approved"
+
+
+def test_concurrent_approvals_leave_one_approved(monkeypatch):
+    import threading
+    import time
+
+    register("m")
+    register("m")
+    real = MlflowClient.search_model_versions
+
+    def slow(self, *a, **kw):  # widen the read-then-write window so both requests read before either writes
+        out = real(self, *a, **kw)
+        time.sleep(0.3)
+        return out
+    monkeypatch.setattr(MlflowClient, "search_model_versions", slow)
+    threads = [threading.Thread(target=tasks.review_version, args=("m", v, "approved", "x")) for v in ("1", "2")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    monkeypatch.setattr(MlflowClient, "search_model_versions", real)
+    assert [r["status"] for r in client.get("/vds/models").json()].count("approved") == 1
