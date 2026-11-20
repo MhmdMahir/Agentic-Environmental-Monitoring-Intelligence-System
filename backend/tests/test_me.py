@@ -27,9 +27,9 @@ def test_me_reports_non_admin(as_user):
 
 def test_me_permissions(as_user):
     for user, expected in [
-        ({"isAdmin": True}, ["chatbot", "users"]),
+        ({"isAdmin": True}, ["chatbot", "users", "review_models"]),
         ({"isAdmin": False, "roles": ["feature_users"]}, ["users"]),
-        ({"isAdmin": False, "roles": ["role_operator"]}, ["chatbot"]),
+        ({"isAdmin": False, "roles": ["role_operator"]}, ["chatbot", "review_models"]),
         ({"isAdmin": False, "roles": ["role_viewer", "feature_chatbot"]}, ["chatbot"]),
         ({"isAdmin": False, "roles": ["role_viewer"]}, []),
         ({"isAdmin": False}, []),

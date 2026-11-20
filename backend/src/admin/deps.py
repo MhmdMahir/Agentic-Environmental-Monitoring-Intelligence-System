@@ -53,7 +53,7 @@ def users_viewer(user: dict = Depends(current_user)) -> dict:
 
 def permissions(user: dict) -> list[str]:
     # Sent to the frontend by /auth/me to show/hide features; the routes enforce them with the deps above.
-    allowed = {"chatbot": can_chat(user), "users": can_view_users(user)}
+    allowed = {"chatbot": can_chat(user), "users": can_view_users(user), "review_models": is_operator(user)}
     return [name for name, ok in allowed.items() if ok]
 
 

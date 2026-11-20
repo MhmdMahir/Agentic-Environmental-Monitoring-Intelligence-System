@@ -5,11 +5,14 @@ Worker (from backend/):
 """
 import os
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import mlflow
 from celery import Celery
 from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
 
 from src.chatbot.config import chatbot_settings
 from vds.config import load_config
@@ -80,3 +83,43 @@ def run_status(run_id: str) -> dict:
         st, "queued" if tags.get("stage") == "queued" else "running")
     return {"status": status, "stage": tags.get("stage"), "error": tags.get("error"), "verdict": tags.get("verdict"),
             "error_model": metrics.get("mae"), "error_baseline": metrics.get("baseline_mae")}
+
+
+def _version_row(client: MlflowClient, v) -> dict:
+    row = {"name": v.name, "version": str(v.version), "status": v.tags.get("status"), "verdict": v.tags.get("verdict"),
+           "reviewed_by": v.tags.get("reviewed_by"), "reviewed_at": v.tags.get("reviewed_at"),
+           "created_at": datetime.fromtimestamp(v.creation_timestamp / 1000, UTC).isoformat(), "run_id": v.run_id,
+           "experiment_id": None, "error_model": None, "error_baseline": None, "question": None}
+    with suppress(Exception):  # a deleted run, or a model registered outside VDS: list it without run details
+        r = client.get_run(v.run_id)
+        row |= {"experiment_id": r.info.experiment_id, "error_model": r.data.metrics.get("mae"),
+                "error_baseline": r.data.metrics.get("baseline_mae"), "question": r.data.tags.get("vds.prompt")}
+    return row
+
+
+def list_versions() -> list[dict]:
+    """Every version of every registered model, newest first."""
+    client = MlflowClient()
+    # ponytail: one get_run per version; paginate / cache if the registry grows past a few hundred versions
+    versions = [v for m in client.search_registered_models() for v in client.search_model_versions(f"name='{m.name}'")]
+    versions.sort(key=lambda v: v.creation_timestamp, reverse=True)
+    return [_version_row(client, v) for v in versions]
+
+
+def review_version(name: str, version: str, decision: Literal["approved", "rejected"], reviewer: str) -> dict:
+    """Record a review decision. Approving puts the model's previously approved version back to pending."""
+    client = MlflowClient()
+    try:
+        v = client.get_model_version(name, version)
+    except MlflowException as e:
+        if e.error_code == "RESOURCE_DOES_NOT_EXIST":
+            raise LookupError(f"{name} v{version}") from e
+        raise
+    if decision == "approved":
+        for other in client.search_model_versions(f"name='{name}'"):
+            if str(other.version) != str(version) and other.tags.get("status") == "approved":
+                client.set_model_version_tag(name, other.version, "status", "pending_review")
+    for key, value in {"status": decision, "reviewed_by": reviewer,
+                       "reviewed_at": datetime.now(UTC).isoformat()}.items():
+        client.set_model_version_tag(name, version, key, value)
+    return _version_row(client, client.get_model_version(name, v.version))

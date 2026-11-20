@@ -8,6 +8,7 @@ from src.chatbot.config import chatbot_settings
 from src.chatbot.router import router as chat_router
 from src.company.router import router as company_router
 from src.inventory.router import router as inventory_router
+from src.vds.models import router as vds_models_router
 from src.vds.router import router as vds_router
 
 # MLflow's client retries a dead server for ~4 min per call by default; requests here (VDS approval, /runs)
@@ -30,6 +31,7 @@ app.include_router(chat_router)
 app.include_router(company_router)
 app.include_router(inventory_router)
 app.include_router(vds_router)
+app.include_router(vds_models_router)
 
 
 if __name__ == "__main__":
