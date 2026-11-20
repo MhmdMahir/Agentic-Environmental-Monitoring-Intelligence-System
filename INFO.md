@@ -234,7 +234,7 @@ Settings classes use `pydantic-settings` and read `backend/.env`. Missing requir
 
 ## 6. Database
 
-Migrations: [001_init.sql](backend/migrations/001_init.sql), [002_company_casdoor_org.sql](backend/migrations/002_company_casdoor_org.sql), [003_company_description.sql](backend/migrations/003_company_description.sql) and [004_star_schema.sql](backend/migrations/004_star_schema.sql) (read-only `analytics` star-schema views plus the `analytics_reader` role; set its password with `ALTER ROLE`). Written from the project ERD (`Angstrom_IoT_Logical_ERD.drawio`).
+Migrations: [001_init.sql](backend/migrations/001_init.sql), [002_company_casdoor_org.sql](backend/migrations/002_company_casdoor_org.sql), [003_company_description.sql](backend/migrations/003_company_description.sql) [004_star_schema.sql](backend/migrations/004_star_schema.sql) (read-only `analytics` star-schema views plus the `analytics_reader` role; set its password with `ALTER ROLE`). [005_vds_chat.sql](backend/migrations/005_vds_chat.sql) adds `vds_chat`, the saved VDS hypothesis chats. Written from the project ERD (`Angstrom_IoT_Logical_ERD.drawio`).
 
 **Tables the code uses today:** `company`, `location`, `device`, `sensor`.
 `company.casdoor_org` (added in 002) links a company to a Casdoor organization. This is the bridge between login and data.
@@ -328,7 +328,7 @@ The frontend has no tests. `npm run lint` (oxlint) and `npm run build` (type-che
 
 1. **Create the app database.** Docker creates `default_database`. Casdoor uses it. `.env.example` points the app at a database named `armstrong`. Create it (for example `docker compose exec database createdb -U admin armstrong`) or change `DATABASE_URL`.
 2. **Run the migrations by hand, in order.** There is no migration tool:
-   `psql "$DATABASE_URL" -f backend/migrations/001_init.sql` then `002_company_casdoor_org.sql`, `003_company_description.sql` and `004_star_schema.sql`.
+   `psql "$DATABASE_URL" -f backend/migrations/001_init.sql` then `002_company_casdoor_org.sql`, `003_company_description.sql`, `004_star_schema.sql` and `005_vds_chat.sql`.
 3. **Insert a company row for your Casdoor org**, otherwise the Sensors page returns 403 "No company for this org":
    `INSERT INTO company (company_name, casdoor_org) VALUES ('My Co', '<your Casdoor org name>');`
 4. **Set `OPENROUTER_API_KEY`** in `backend/.env` for the chatbot.

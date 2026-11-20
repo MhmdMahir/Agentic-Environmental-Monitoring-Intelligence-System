@@ -6,6 +6,7 @@ from src.chatbot.config import chatbot_settings
 from src.chatbot.router import router as chat_router
 from src.company.router import router as company_router
 from src.inventory.router import router as inventory_router
+from src.vds.router import router as vds_router
 
 if chatbot_settings.MLFLOW_TRACKING_URI:  # opt-in, so the app boots without an MLflow server
     import mlflow
@@ -21,6 +22,7 @@ app.include_router(admin_router)
 app.include_router(chat_router)
 app.include_router(company_router)
 app.include_router(inventory_router)
+app.include_router(vds_router)
 
 
 if __name__ == "__main__":
