@@ -175,6 +175,35 @@ export default function VdsPage() {
       </aside>
 
       <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 px-4 py-6 md:px-8">
+        {/* Narrow screens: the sidebar is hidden, so past chats live in a native select. */}
+        <div className="flex gap-2 md:hidden">
+          <select
+            aria-label="VDS chats"
+            value={activeId ?? ""}
+            onChange={(event) => (event.target.value ? openChat(event.target.value) : newChat())}
+            className="min-w-0 flex-1 truncate rounded-lg border bg-background px-3 py-2 text-sm"
+          >
+            <option value="">New chat</option>
+            {chats.map((chat) => (
+              <option key={chat.id} value={chat.id}>
+                {chat.title || "New chat"}
+              </option>
+            ))}
+          </select>
+          <Button variant="outline" size="icon" onClick={newChat} aria-label="New chat">
+            <PlusIcon className="size-4" />
+          </Button>
+          {activeId ? (
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => deleteChat(activeId)}
+              aria-label="Delete this chat"
+            >
+              <Trash2Icon className="size-4" />
+            </Button>
+          ) : null}
+        </div>
         {messages.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
             <SparklesIcon className="size-8 text-muted-foreground" />
