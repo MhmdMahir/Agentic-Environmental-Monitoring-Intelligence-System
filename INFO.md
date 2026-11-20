@@ -41,7 +41,7 @@ To run the project, follow [docs/SETUP.md](docs/SETUP.md). This file explains th
 | Postgres | Docker image `postgres:17` | Stores app data (companies, locations, devices, sensors) and chat history. Casdoor also uses this server, in its own database |
 | OpenRouter | LLM API | Routes the chatbot to its model (`z-ai/glm-5.3-flash`) |
 
-VDS training adds three more: **Redis** (Docker, :6379) holds queued training jobs, a **Celery worker** (run locally from `backend/`) trains them, and **MLflow** (Docker, :5001) stores runs and models. See [backend/vds/README.md](backend/vds/README.md#training-from-the-chat).
+VDS training adds three more: **Redis** (Docker, :6379) holds queued training jobs, a **Celery worker** (Docker service `vds-worker`) trains them, and **MLflow** (Docker, :5001) stores runs and models. See [backend/vds/README.md](backend/vds/README.md#training-from-the-chat).
 
 ---
 

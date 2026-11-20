@@ -65,16 +65,24 @@ Approving a hypothesis in the VDS chat (`/dashboard/vds`) queues training automa
 page polls GET /vds/chats/{id}/runs ◀── status read from MLflow
 ```
 
-Run it (from `backend/`, with `MLFLOW_TRACKING_URI=http://localhost:5001` in `.env` for the API):
+Run it **from the repo root** (with `MLFLOW_TRACKING_URI=http://localhost:5001` in `backend/.env` for the API):
 
 ```bash
-docker compose up -d redis mlflow
-.venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
+docker compose up -d redis mlflow vds-worker
 ```
+
+The first start builds the worker image ([Dockerfile.worker](../Dockerfile.worker), about 3–5 minutes). After that:
+- Code changes: `docker compose restart vds-worker`. The code is mounted, not copied.
+- Requirement changes: `docker compose up -d --build vds-worker`.
+- Logs: `docker logs -f vds-worker`.
+- Why the repo root: the repo is mounted at the same absolute path as on the host (`${PWD}`), because saved configs and queued jobs carry absolute host paths.
+- Inside Docker the worker reaches Redis and MLflow by their service names (`redis:6379`, `mlflow:5000`). docker-compose.yml sets both, overriding `backend/.env`.
+
+Without Docker, from `backend/`: `.venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info`.
 
 - One job at a time (`--concurrency=1`); more jobs wait in Redis, even across API restarts.
 - If the whole worker dies mid-job, the job is delivered again (`acks_late`) and reuses the same run. A job still running after ~28 minutes is stopped and marked failed.
-- The worker reads `MLFLOW_TRACKING_URI` from `backend/.env`, like the API, so both see the same runs.
+- Run outside Docker, the worker reads `MLFLOW_TRACKING_URI` from `backend/.env`, like the API, so both see the same runs.
 - Redis down: approving returns 503 and the chat stays in review, so the user can approve again.
 - Code: [tasks.py](tasks.py) (task + MLflow run helpers), `backend/src/vds/router.py` (queueing, `/runs`).
 

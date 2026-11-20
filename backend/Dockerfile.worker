@@ -1,0 +1,6 @@
+# VDS training worker (Celery). The code is not copied in: docker-compose.yml mounts the repo at the same
+# absolute path as on the host, because saved configs and queued jobs carry absolute host paths.
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*  # LightGBM needs OpenMP
+COPY requirements.txt requirements-vds.txt /tmp/
+RUN pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-vds.txt

@@ -64,7 +64,7 @@ services:
     image: ghcr.io/mlflow/mlflow:v3.17.1
     container_name: mlflow
     restart: unless-stopped
-    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --serve-artifacts --artifacts-destination /mlflow/artifacts --default-artifact-root mlflow-artifacts:/
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --serve-artifacts --artifacts-destination /mlflow/artifacts --default-artifact-root mlflow-artifacts:/ --allowed-hosts "localhost:*,127.0.0.1:*,mlflow:*"
     ports:
       - "5001:5000"
     volumes:
@@ -77,6 +77,26 @@ services:
     restart: unless-stopped
     ports:
       - "6379:6379"
+
+  # VDS training worker: trains models queued from the VDS chat (backend/vds/tasks.py).
+  # Run `docker compose` from the repo root: the repo is mounted at the same absolute path as on the host,
+  # because saved configs and queued jobs carry absolute host paths. Code changes: `docker compose restart vds-worker`.
+  vds-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: vds-worker
+    restart: unless-stopped
+    command: celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
+    working_dir: ${PWD}/backend
+    volumes:
+      - ${PWD}:${PWD}
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      MLFLOW_TRACKING_URI: http://mlflow:5000  # overrides backend/.env (localhost is the container itself)
+    depends_on:
+      - redis
+      - mlflow
 
   # Apache Airflow (dev: `standalone` = SQLite + all components in one container). UI: http://localhost:8088
   # No login (ALL_ADMINS). DAGs go in ./airflow/dags. Switch to Postgres + LocalExecutor before any shared/prod use.
