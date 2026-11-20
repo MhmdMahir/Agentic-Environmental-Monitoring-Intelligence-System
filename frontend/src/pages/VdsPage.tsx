@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, FlaskConicalIcon, PlusIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -41,6 +41,84 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(typeof detail === "string" ? detail : `Request failed (${r.status})`);
   }
   return r.status === 204 ? (undefined as T) : r.json();
+}
+
+// The agent replies in plain text (backend/vds/hypothesis.py, build()). Its card is a fixed template:
+//   "We believe   : …\nusing        : …\n…"  and a blocked draft is  "title\n  blocked: reason".
+// ponytail: parsed here so stored chats render too; send structured cards from the API if the template grows.
+type Block =
+  | { kind: "card"; title: string; rows: [string, string][] }
+  | { kind: "blocked"; title: string; reason: string }
+  | { kind: "text"; text: string };
+
+const LABELS: Record<string, string> = {
+  using: "Using",
+  "better than": "Better than",
+  because: "Why",
+  "success =": "Success means",
+  warnings: "Warnings",
+};
+
+function parseReply(text: string): Block[] {
+  return text.split("\n\n").map((block): Block => {
+    const lines = block.split("\n");
+    if (lines[0].startsWith("We believe")) {
+      const fields = lines.map((line) => {
+        const at = line.indexOf(":");
+        return [line.slice(0, at).trim(), line.slice(at + 1).trim()] as [string, string];
+      });
+      return {
+        kind: "card",
+        title: fields[0][1],
+        rows: fields.slice(1).map(([label, value]) => [LABELS[label] ?? label, value]),
+      };
+    }
+    if (lines[1]?.trim().startsWith("blocked:")) {
+      return { kind: "blocked", title: lines[0], reason: lines[1].trim().slice("blocked:".length).trim() };
+    }
+    return { kind: "text", text: block };
+  });
+}
+
+function HypothesisCard({ block, onApprove }: { block: Extract<Block, { kind: "card" }>; onApprove?: () => void }) {
+  return (
+    <div className="flex w-full flex-col gap-4 rounded-xl border bg-zinc-50 p-4 dark:bg-card">
+      <div className="flex items-start gap-3">
+        <FlaskConicalIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Hypothesis</p>
+          <p className="font-medium">We believe {block.title}</p>
+        </div>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {block.rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className={cn("text-muted-foreground", label === "Warnings" && "text-amber-600 dark:text-amber-400")}>
+              {label}
+            </dt>
+            <dd className={cn(label === "Warnings" && "text-amber-600 dark:text-amber-400")}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {onApprove ? (
+        <Button className="w-fit gap-2" onClick={onApprove}>
+          <CheckIcon className="size-4" /> Looks good, save it
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function BlockedCard({ block }: { block: Extract<Block, { kind: "blocked" }> }) {
+  return (
+    <div className="flex w-full gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
+      <TriangleAlertIcon className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <div className="text-sm">
+        <p className="font-medium">Can't forecast {block.title}</p>
+        <p className="mt-1 text-muted-foreground">{block.reason}</p>
+      </div>
+    </div>
+  );
 }
 
 export default function VdsPage() {
@@ -252,18 +330,40 @@ export default function VdsPage() {
                       >
                         <Message align={message.role === "user" ? "end" : "start"}>
                           <MessageContent>
-                            <div
-                              className={
-                                message.role === "user"
-                                  ? "w-fit self-end rounded-2xl bg-muted px-4 py-2.5 whitespace-pre-wrap"
-                                  : cn(
-                                      "w-fit py-2.5 whitespace-pre-wrap",
-                                      sending && i === messages.length && "text-muted-foreground",
-                                    )
-                              }
-                            >
-                              {message.content}
-                            </div>
+                            {message.role === "user" ? (
+                              <div className="w-fit self-end rounded-2xl bg-muted px-4 py-2.5 whitespace-pre-wrap">
+                                {message.content}
+                              </div>
+                            ) : (
+                              <div className="flex w-full flex-col gap-3 py-2.5">
+                                {parseReply(message.content).map((block, j) =>
+                                  block.kind === "card" ? (
+                                    <HypothesisCard
+                                      key={j}
+                                      block={block}
+                                      // Only the latest card can be approved, and only while the chat is in review.
+                                      onApprove={
+                                        state === "review" && !sending && i === messages.length - 1
+                                          ? () => send(undefined, "looks good")
+                                          : undefined
+                                      }
+                                    />
+                                  ) : block.kind === "blocked" ? (
+                                    <BlockedCard key={j} block={block} />
+                                  ) : (
+                                    <div
+                                      key={j}
+                                      className={cn(
+                                        "w-fit whitespace-pre-wrap",
+                                        sending && i === messages.length && "text-muted-foreground",
+                                      )}
+                                    >
+                                      {block.text}
+                                    </div>
+                                  ),
+                                )}
+                              </div>
+                            )}
                           </MessageContent>
                         </Message>
                       </MessageScrollerItem>
