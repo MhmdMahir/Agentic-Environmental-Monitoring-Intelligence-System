@@ -22,6 +22,7 @@ Right now it reads a CSV and runs from the command line. FastAPI endpoints, the 
 | `train.py` | The pipeline: one function per stage, plus `run()` and the CLI. |
 | `fetch_occupancy.py` | Downloads the UCI Occupancy Detection dataset into `data/vds/occupancy.csv`. |
 | `configs/` | One example config per task type, all for the Occupancy data. |
+| `datamap.py`, `checks.py`, `hypothesis.py` | The hypothesis agent that writes these configs from a user's question. See [HYPOTHESIS_AGENT.md](HYPOTHESIS_AGENT.md). |
 | `../requirements-vds.txt` | Dependencies, kept out of the main `requirements.txt`. |
 | `../tests/test_vds_*.py` | Tests. They use a small synthetic dataset (`tests/vds_fixture.py`), so they need no network. |
 
