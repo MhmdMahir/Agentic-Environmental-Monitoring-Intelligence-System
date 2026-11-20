@@ -65,7 +65,7 @@ Approving a hypothesis in the VDS chat (`/dashboard/vds`) queues training automa
 page polls GET /vds/chats/{id}/runs ◀── status read from MLflow
 ```
 
-Run it **from the repo root** (with `MLFLOW_TRACKING_URI=http://localhost:5001` in `backend/.env` for the API):
+Run it from anywhere in the repo (with `MLFLOW_TRACKING_URI=http://localhost:5001` in `backend/.env` for the API):
 
 ```bash
 docker compose up -d redis mlflow vds-worker
@@ -75,7 +75,7 @@ The first start builds the worker image ([Dockerfile.worker](../Dockerfile.worke
 - Code changes: `docker compose restart vds-worker`. The code is mounted, not copied.
 - Requirement changes: `docker compose up -d --build vds-worker`.
 - Logs: `docker logs -f vds-worker`.
-- Why the repo root: the repo is mounted at the same absolute path as on the host (`${PWD}`), because saved configs and queued jobs carry absolute host paths.
+- The repo is mounted at `/app`. Jobs carry the API's absolute paths plus its repo root, and the worker rewrites them to `/app` (`_here` in [tasks.py](tasks.py)).
 - Inside Docker the worker reaches Redis and MLflow by their service names (`redis:6379`, `mlflow:5000`). docker-compose.yml sets both, overriding `backend/.env`.
 
 Without Docker, from `backend/`: `.venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info`.

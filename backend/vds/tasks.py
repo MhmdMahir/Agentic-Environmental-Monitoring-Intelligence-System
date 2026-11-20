@@ -5,6 +5,7 @@ Worker (from backend/):
 """
 import os
 from contextlib import suppress
+from pathlib import Path
 
 import mlflow
 from celery import Celery
@@ -18,6 +19,14 @@ if chatbot_settings.MLFLOW_TRACKING_URI:
     mlflow.set_tracking_uri(chatbot_settings.MLFLOW_TRACKING_URI)
 
 EXPERIMENT = "vds"
+REPO = Path(__file__).resolve().parents[2]  # repo root as this process sees it (in Docker: the /app mount)
+
+
+def _here(path: str, api_repo: str | None) -> str:
+    """Rewrite a path from the API's repo to this process's repo (differs when the worker runs in Docker)."""
+    if api_repo and Path(path).is_relative_to(api_repo):
+        return str(REPO / Path(path).relative_to(api_repo))
+    return path
 
 celery_app = Celery("vds", broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"))
 celery_app.conf.update(
@@ -32,11 +41,12 @@ celery_app.conf.update(
 
 # soft limit raises inside run(), which marks the run FAILED; the hard kill would leave it "running" forever
 @celery_app.task(name="vds.train", soft_time_limit=1700, time_limit=1800)
-def train(config_path: str, run_id: str) -> str:
+def train(config_path: str, run_id: str, api_repo: str | None = None) -> str:
     from vds.train import run  # lazy: FLAML is heavy, the API only needs enqueue/status
 
     try:
-        config = load_config(config_path)
+        config = load_config(_here(config_path, api_repo))
+        config.source.path = _here(config.source.path, api_repo)
         config.run_id = run_id
         return run(config)
     except Exception as e:  # e.g. a missing config or wrong tracking URI: never leave the card on "queued"
@@ -47,7 +57,7 @@ def train(config_path: str, run_id: str) -> str:
 
 
 def enqueue(config_path: str, run_id: str) -> None:
-    train.delay(config_path, run_id)
+    train.delay(config_path, run_id, str(REPO))
 
 
 def create_run(model_name: str) -> str:

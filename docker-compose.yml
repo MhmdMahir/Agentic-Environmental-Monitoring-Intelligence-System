@@ -79,8 +79,8 @@ services:
       - "6379:6379"
 
   # VDS training worker: trains models queued from the VDS chat (backend/vds/tasks.py).
-  # Run `docker compose` from the repo root: the repo is mounted at the same absolute path as on the host,
-  # because saved configs and queued jobs carry absolute host paths. Code changes: `docker compose restart vds-worker`.
+  # The repo is mounted at /app (code changes: `docker compose restart vds-worker`). Jobs carry the API's absolute
+  # paths plus its repo root; the worker rewrites them to /app (backend/vds/tasks.py, _here).
   vds-worker:
     build:
       context: ./backend
@@ -88,9 +88,9 @@ services:
     container_name: vds-worker
     restart: unless-stopped
     command: celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
-    working_dir: ${PWD}/backend
+    working_dir: /app/backend
     volumes:
-      - ${PWD}:${PWD}
+      - .:/app
     environment:
       CELERY_BROKER_URL: redis://redis:6379/0
       MLFLOW_TRACKING_URI: http://mlflow:5000  # overrides backend/.env (localhost is the container itself)

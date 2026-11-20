@@ -56,3 +56,25 @@ def test_train_failure_before_training_marks_run_failed(tmp_path):
 
 def test_train_has_soft_time_limit_below_hard_limit():
     assert tasks.train.soft_time_limit and tasks.train.soft_time_limit < tasks.train.time_limit
+
+
+def test_train_maps_host_paths_to_worker_repo(tmp_path, monkeypatch):
+    """In Docker the repo is mounted at another path: job paths from the API's repo must be rewritten."""
+    host, here = tmp_path / "host", tmp_path / "container"
+    (here / "data").mkdir(parents=True)
+    make_csv(here / "data" / "d.csv")
+    c = json.load(open("vds/configs/occupancy_forecast.json"))
+    c["source"]["path"] = str(host / "data" / "d.csv")  # as the API saved it
+    c["training"]["time_budget_s"] = 5
+    (here / "data" / "c.json").write_text(json.dumps(c))
+    monkeypatch.setattr(tasks, "REPO", here)
+    rid = tasks.create_run(c["model_name"])
+    assert tasks.train(str(host / "data" / "c.json"), rid, str(host)) == rid
+    assert tasks.run_status(rid)["status"] == "done"
+
+
+def test_enqueue_sends_api_repo(monkeypatch):
+    sent = []
+    monkeypatch.setattr(tasks.train, "delay", lambda *a: sent.append(a))
+    tasks.enqueue("p.json", "rid")
+    assert sent == [("p.json", "rid", str(tasks.REPO))]
