@@ -5,6 +5,7 @@ data), runs respond(), and saves the row. The agent itself is documented in vds/
 """
 import logging
 import uuid
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 
@@ -129,13 +130,18 @@ def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), a
         raise HTTPException(502, "The VDS agent failed. Please try again.")
     runs = []
     for path in s.saved:  # approval: queue one training job per saved config before the chat is marked done
-        run_id = create_run(Path(path).stem)
+        try:
+            run_id = create_run(Path(path).stem)
+        except Exception:
+            log.exception("Could not create the MLflow run for chat %s", row["id"])
+            raise HTTPException(503, "Can't reach MLflow, so training can't start. Try approving again.")
         try:
             enqueue(path, run_id)
         except Exception:
             # ponytail: jobs already queued for earlier configs stay queued; a retry queues them again
             log.exception("Could not queue training for chat %s", row["id"])
-            fail_run(run_id, "training queue unavailable")
+            with suppress(Exception):
+                fail_run(run_id, "training queue unavailable")
             raise HTTPException(503, "Training queue unavailable. Try approving again.")
         runs.append({"model_name": Path(path).stem, "run_id": run_id})
     messages = row["messages"] + [{"role": "user", "content": body.text}, {"role": "assistant", "content": reply}]

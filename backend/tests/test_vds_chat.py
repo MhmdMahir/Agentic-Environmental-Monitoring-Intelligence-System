@@ -202,3 +202,35 @@ def test_runs_other_user_404():
 
 def test_runs_empty_before_approval():
     assert client.get(f"/vds/chats/{new_chat()}/runs").json() == []
+
+
+def test_mlflow_down_on_approval_503_keeps_review(monkeypatch):
+    cid = new_chat()
+    review(cid)
+    fake_queue()
+
+    def down(name):
+        raise ConnectionError("mlflow down")
+    monkeypatch.setattr(tasks, "create_run", down)
+    r = approve(cid)
+    assert r.status_code == 503
+    assert client.get(f"/vds/chats/{cid}").json()["state"] == "review"
+
+
+def test_runs_mlflow_down_502(monkeypatch):
+    cid = new_chat()
+    fake_queue()
+    review(cid)
+    approve(cid)
+
+    def down(run_id):
+        raise ConnectionError("mlflow down")
+    monkeypatch.setattr(tasks, "run_status", down)
+    assert client.get(f"/vds/chats/{cid}/runs").status_code == 502
+
+
+def test_api_caps_mlflow_retries():
+    import os
+    import src.main  # noqa: F401  sets the caps at import
+    assert os.environ["MLFLOW_HTTP_REQUEST_MAX_RETRIES"] == "1"
+    assert os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] == "5"

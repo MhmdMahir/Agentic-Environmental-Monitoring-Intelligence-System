@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 
 from src.admin.router import router as admin_router
@@ -7,6 +9,11 @@ from src.chatbot.router import router as chat_router
 from src.company.router import router as company_router
 from src.inventory.router import router as inventory_router
 from src.vds.router import router as vds_router
+
+# MLflow's client retries a dead server for ~4 min per call by default; requests here (VDS approval, /runs)
+# should fail in seconds instead. The training worker keeps the patient defaults.
+os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "1")
+os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "5")
 
 if chatbot_settings.MLFLOW_TRACKING_URI:  # opt-in, so the app boots without an MLflow server
     import mlflow

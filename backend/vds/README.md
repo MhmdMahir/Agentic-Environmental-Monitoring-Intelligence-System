@@ -69,11 +69,12 @@ Run it (from `backend/`, with `MLFLOW_TRACKING_URI=http://localhost:5001` in `.e
 
 ```bash
 docker compose up -d redis mlflow
-MLFLOW_TRACKING_URI=http://localhost:5001 .venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
+.venv/bin/celery -A vds.tasks worker -Q training --concurrency=1 --loglevel=info
 ```
 
 - One job at a time (`--concurrency=1`); more jobs wait in Redis, even across API restarts.
-- A worker that dies mid-job gets the job again (`acks_late`) and reuses the same run. Jobs are killed after 30 minutes.
+- If the whole worker dies mid-job, the job is delivered again (`acks_late`) and reuses the same run. A job still running after ~28 minutes is stopped and marked failed.
+- The worker reads `MLFLOW_TRACKING_URI` from `backend/.env`, like the API, so both see the same runs.
 - Redis down: approving returns 503 and the chat stays in review, so the user can approve again.
 - Code: [tasks.py](tasks.py) (task + MLflow run helpers), `backend/src/vds/router.py` (queueing, `/runs`).
 

@@ -1,20 +1,27 @@
 """Training queue: the API creates an MLflow run and publishes vds.train; a Celery worker trains it.
 
 Worker (from backend/):
-    MLFLOW_TRACKING_URI=http://localhost:5001 .venv/bin/celery -A vds.tasks worker -Q training --concurrency=1
+    .venv/bin/celery -A vds.tasks worker -Q training --concurrency=1  (reads MLFLOW_TRACKING_URI from backend/.env)
 """
 import os
+from contextlib import suppress
 
+import mlflow
 from celery import Celery
 from mlflow import MlflowClient
 
+from src.chatbot.config import chatbot_settings
 from vds.config import load_config
+
+# Same source as the API (backend/.env via src/main.py), so the worker writes to the runs the API created.
+if chatbot_settings.MLFLOW_TRACKING_URI:
+    mlflow.set_tracking_uri(chatbot_settings.MLFLOW_TRACKING_URI)
 
 EXPERIMENT = "vds"
 
 celery_app = Celery("vds", broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"))
 celery_app.conf.update(
-    task_acks_late=True,  # a job whose worker died is delivered again (it reuses the same run id)
+    task_acks_late=True,  # if the whole worker dies before acking, the job is delivered again (same run id)
     worker_max_tasks_per_child=1,  # FLAML's memory is freed after every job
     worker_prefetch_multiplier=1,
     broker_connection_timeout=2,
@@ -23,13 +30,20 @@ celery_app.conf.update(
 )
 
 
-@celery_app.task(name="vds.train", time_limit=1800)
+# soft limit raises inside run(), which marks the run FAILED; the hard kill would leave it "running" forever
+@celery_app.task(name="vds.train", soft_time_limit=1700, time_limit=1800)
 def train(config_path: str, run_id: str) -> str:
     from vds.train import run  # lazy: FLAML is heavy, the API only needs enqueue/status
 
-    config = load_config(config_path)
-    config.run_id = run_id
-    return run(config)
+    try:
+        config = load_config(config_path)
+        config.run_id = run_id
+        return run(config)
+    except Exception as e:  # e.g. a missing config or wrong tracking URI: never leave the card on "queued"
+        with suppress(Exception):  # MLflow itself may be the problem; keep the original error
+            if MlflowClient().get_run(run_id).info.status == "RUNNING":
+                fail_run(run_id, f"{type(e).__name__}: {e}")
+        raise
 
 
 def enqueue(config_path: str, run_id: str) -> None:

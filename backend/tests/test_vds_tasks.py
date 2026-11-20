@@ -44,3 +44,15 @@ def test_enqueue_fails_fast_when_broker_down(monkeypatch):
     with pytest.raises(Exception):
         tasks.enqueue("x", "y")
     assert time.monotonic() - t < 10
+
+
+def test_train_failure_before_training_marks_run_failed(tmp_path):
+    rid = tasks.create_run("m")
+    with pytest.raises(Exception):
+        tasks.train(str(tmp_path / "missing.json"), rid)
+    s = tasks.run_status(rid)
+    assert s["status"] == "failed" and "missing.json" in s["error"]
+
+
+def test_train_has_soft_time_limit_below_hard_limit():
+    assert tasks.train.soft_time_limit and tasks.train.soft_time_limit < tasks.train.time_limit
