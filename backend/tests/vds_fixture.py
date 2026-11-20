@@ -22,3 +22,25 @@ def make_csv(path: Path, rows: int = 600, seed: int = 0) -> Path:
         "Occupancy": occ,
     }).to_csv(path, index=False)
     return path
+
+
+def make_long_csv(path: Path, days: int = 30, sparse_days: int = 5, seed: int = 0) -> Path:
+    """OpenAQ-shaped long table: one row per station x parameter x hour."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for station, n_days in [("A", days), ("B", days), ("Sparse", sparse_days)]:
+        t = pd.date_range("2026-09-01", periods=n_days * 24, freq="1h")
+        cycle = np.sin(np.arange(len(t)) / 24 * 2 * np.pi)
+        values = {
+            "pm25": 30 + 10 * cycle + rng.normal(0, 2, len(t)),
+            "temperature": 28 + 3 * cycle + rng.normal(0, 0.5, len(t)),
+            "relativehumidity": 75 + rng.normal(0, 5, len(t)),
+        }
+        for param, v in values.items():
+            df = pd.DataFrame({"datetime_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "station_name": station,
+                               "parameter": param, "value": v.round(2), "unit": "x"})
+            if station == "A" and param == "pm25":
+                df = df.drop(df.sample(frac=0.05, random_state=seed).index)
+            rows.append(df)
+    pd.concat(rows).to_csv(path, index=False)
+    return path

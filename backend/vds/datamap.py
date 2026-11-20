@@ -1,0 +1,56 @@
+"""Data map: what a table's columns mean, and reshaping it into one wide frame per group."""
+import re
+from typing import Literal
+
+import pandas as pd
+from pydantic import BaseModel
+
+
+class DataMap(BaseModel):
+    time_column: str
+    group_column: str | None
+    layout: Literal["long", "wide"]
+    long_name_column: str | None = None
+    long_value_column: str | None = None
+
+
+def to_wide(df: pd.DataFrame, dm: DataMap) -> pd.DataFrame:
+    """One row per (time, group), one numeric column per measurement. Time is UTC, rows sorted."""
+    df = df.copy()
+    df[dm.time_column] = pd.to_datetime(df[dm.time_column], utc=True, format="mixed")
+    keys = [dm.time_column] + ([dm.group_column] if dm.group_column else [])
+    if dm.layout == "long":
+        df[dm.long_value_column] = pd.to_numeric(df[dm.long_value_column], errors="coerce")
+        wide = df.pivot_table(index=keys, columns=dm.long_name_column, values=dm.long_value_column,
+                              aggfunc="mean").reset_index()
+        wide.columns.name = None
+    else:
+        numeric = [c for c in df.columns if c not in keys and pd.api.types.is_numeric_dtype(df[c])]
+        wide = df[keys + numeric].groupby(keys, as_index=False).mean()
+    return wide.sort_values(keys).reset_index(drop=True)
+
+
+def measurements(wide: pd.DataFrame, dm: DataMap) -> list[str]:
+    return [c for c in wide.columns if c not in (dm.time_column, dm.group_column)
+            and pd.api.types.is_numeric_dtype(wide[c])]
+
+
+def groups(wide: pd.DataFrame, dm: DataMap) -> list[str]:
+    return sorted(wide[dm.group_column].astype(str).unique()) if dm.group_column else []
+
+
+def infer_frequency(wide: pd.DataFrame, dm: DataMap) -> pd.Timedelta:
+    t = wide.groupby(dm.group_column)[dm.time_column] if dm.group_column else wide[dm.time_column]
+    diffs = t.diff().dropna()
+    return diffs[diffs > pd.Timedelta(0)].mode().iloc[0]
+
+
+def group_frame(wide: pd.DataFrame, dm: DataMap, group: str | None, freq: pd.Timedelta) -> pd.DataFrame:
+    """One group on a regular time grid; missing slots become NaN rows."""
+    g = wide[wide[dm.group_column].astype(str) == group] if dm.group_column else wide
+    g = g.drop(columns=[dm.group_column]) if dm.group_column else g
+    return g.resample(freq, on=dm.time_column).mean(numeric_only=True).reset_index()
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
