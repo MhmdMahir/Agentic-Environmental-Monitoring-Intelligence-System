@@ -203,6 +203,7 @@ def run(config: Config) -> str:
             mlflow.log_metrics(summary["model"])
             mlflow.log_metrics({f"baseline_{k}": v for k, v in summary["baseline"].items()})
             mlflow.log_dict(summary, "evaluation.json")
+            mlflow.set_tag("verdict", summary["verdict"])  # on the run too, so status reads need no download
             mlflow.log_text(backtest.to_csv(index=False), "backtest.csv")
             stage("registering")
             register(pipe, X_train.head(5), summary, config)

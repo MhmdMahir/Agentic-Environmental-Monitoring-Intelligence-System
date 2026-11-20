@@ -3,4 +3,5 @@ flaml[automl]==2.8.0
 feature-engine==1.9.4
 scikit-learn==1.9.1
 pandas==3.0.6
+celery[redis]==5.7.0
 pytest==9.1.1

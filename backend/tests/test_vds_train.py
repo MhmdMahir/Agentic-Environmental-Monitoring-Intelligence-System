@@ -125,16 +125,6 @@ def test_evaluate_forecast_baseline_is_last_value(tmp_path):
     assert (bt["baseline"] == X["Temperature"]).all() and s["baseline"]["rmse"] == 0
 
 
-@pytest.fixture
-def mlflow_tmp(tmp_path, monkeypatch):
-    uri = f"sqlite:///{tmp_path}/mlflow.db"
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
-    mlflow.set_tracking_uri(uri)
-    # sqlite store defaults artifacts to ./mlruns in the cwd; keep them in tmp_path instead
-    mlflow.set_experiment(experiment_id=mlflow.create_experiment("vds-test", artifact_location=tmp_path.as_uri()))
-    yield uri
-
-
 @pytest.mark.parametrize("name", ["classification", "regression", "forecast"])
 def test_run_end_to_end(tmp_path, mlflow_tmp, name):
     c = load_config(f"vds/configs/occupancy_{name}.json")
