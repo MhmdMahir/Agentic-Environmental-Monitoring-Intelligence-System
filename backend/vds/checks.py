@@ -16,6 +16,7 @@ class CheckResult(BaseModel):
     autocorr: float
     correlations: dict[str, float]
     max_horizon_rows: int
+    days: float
 
 
 def run_checks(g: pd.DataFrame, time_column: str, target: str, horizon_rows: int) -> CheckResult:
@@ -43,4 +44,4 @@ def run_checks(g: pd.DataFrame, time_column: str, target: str, horizon_rows: int
         warnings.append(f"No other measurement moves with {target}; using {ranked[0]} anyway")
 
     return CheckResult(ok=ok, warnings=warnings, features=features, autocorr=round(autocorr, 2),
-                       correlations=corr, max_horizon_rows=present // ROWS_PER_HORIZON)
+                       correlations=corr, max_horizon_rows=present // ROWS_PER_HORIZON, days=float(days))

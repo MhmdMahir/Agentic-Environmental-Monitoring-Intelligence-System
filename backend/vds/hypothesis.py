@@ -5,13 +5,14 @@ and to turn user text into a Request (parse). Everything else is plain code.
 """
 import argparse
 import json
+import hashlib
 from pathlib import Path
 from typing import Literal
 
 import pandas as pd
 from pydantic import BaseModel
 
-from vds.checks import run_checks
+from vds.checks import MIN_DAYS, run_checks
 from vds.config import Config
 from vds.datamap import Ask, DataMap, group_frame, groups, infer_datamap, infer_frequency, measurements, slug, to_wide
 
@@ -56,9 +57,17 @@ User message: {text}"""
 def parse(text: str, current: Request, targets: list[str], group_names: list[str], ask: Ask) -> Request:
     prompt = PARSE_PROMPT.format(targets=targets, groups=group_names, current=current.model_dump_json(), text=text)
     r = ask(prompt, Request)
-    for field in ("target", "groups", "horizon", "tolerance", "exclude_features"):
-        if not getattr(r, field):  # the AI can change a field, never silently blank it
+    # The AI can change these but never silently blank them. exclude_features is not merged:
+    # an empty list is a legitimate "use everything again".
+    for field in ("target", "groups", "horizon"):
+        if not getattr(r, field):
             setattr(r, field, getattr(current, field))
+    if r.tolerance is None:
+        r.tolerance = current.tolerance
+    if r.horizon is not None and not valid_horizon(r.horizon):
+        r.horizon = current.horizon if current.horizon and valid_horizon(current.horizon) else None
+    if current.target and r.target != current.target and r.tolerance == current.tolerance:
+        r.tolerance = None  # the old tolerance is in the old target's units
     unknown = list(r.unknown_names)
     if r.target is not None and r.target not in targets:  # never trust a name the AI gave
         unknown.append(r.target)
@@ -69,8 +78,16 @@ def parse(text: str, current: Request, targets: list[str], group_names: list[str
     return r
 
 
+def valid_horizon(h: str) -> bool:
+    try:
+        return pd.Timedelta(h) > pd.Timedelta(0)
+    except ValueError:
+        return False
+
+
 def missing_slots(r: Request, has_groups: bool) -> list[str]:
-    return [s for s in SLOTS if not getattr(r, s) and (s != "groups" or has_groups)]
+    empty = {"horizon": r.horizon is None, "groups": has_groups and not r.groups, "tolerance": r.tolerance is None}
+    return [s for s in SLOTS if empty[s]]
 
 
 def _num(x: float) -> str:
@@ -89,7 +106,9 @@ def clarifying_questions(missing: list[str], target: str, d: dict, group_names: 
 
 def defaults(wide: pd.DataFrame, dm: DataMap, target: str) -> dict:
     counts = wide.groupby(dm.group_column)[target].count() if dm.group_column else None
-    tol = 0.1 * float(wide[target].median())
+    y = wide[target].dropna()
+    std = 0.0 if pd.isna(y.std()) else float(y.std())
+    tol = 0.1 * abs(float(y.median())) or 0.1 * std or 1.0  # never 0: mae <= 0 can't pass
     return {"horizon": "24h",
             "groups": [str(counts.idxmax())] if counts is not None else [],
             "tolerance": float(f"{tol:.2g}")}
@@ -101,6 +120,10 @@ def human(td: pd.Timedelta) -> str:
         if n >= 1 and n == int(n):
             return f"{int(n)} {unit}{'s' if n != 1 else ''}"
     return str(td)
+
+
+def safe(name: str) -> str:
+    return slug(name) or "g" + hashlib.md5(str(name).encode()).hexdigest()[:8]
 
 
 def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_dir: Path,
@@ -121,8 +144,11 @@ def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_d
         g = group_frame(wide, dm, group, freq)[[dm.time_column, *measurements(wide, dm)]]
         checks = run_checks(g, dm.time_column, r.target, horizon_rows)
         if not checks.ok:
-            reason = f"Not enough history{place} to forecast {r.horizon} ahead."
-            if checks.max_horizon_rows >= 1:
+            if checks.days < MIN_DAYS:
+                reason = f"Needs at least {MIN_DAYS} days of history{place} (has {checks.days:.0f})."
+            else:
+                reason = f"Not enough history{place} to forecast {r.horizon} ahead."
+            if checks.days >= MIN_DAYS and checks.max_horizon_rows >= 1:
                 reason += f" The longest it supports is about {human(freq * checks.max_horizon_rows)}."
             if counts is not None and str(counts.idxmax()) != group:
                 reason += f" {counts.idxmax()} has the most data."
@@ -146,12 +172,13 @@ def build(r: Request, wide: pd.DataFrame, dm: DataMap, freq: pd.Timedelta, out_d
             lines.append(f"warnings     : {'; '.join(checks.warnings)}")
         card = "\n".join(lines)
 
-        csv = out_dir / f"{slug(group) if group else 'data'}.csv"
+        name = f"{safe(r.target)}-{safe(group) if group else 'all'}-{slug(human(freq * horizon_rows))}-forecast"
+        csv = (out_dir / f"{name}.csv").resolve()  # per model: never shared, never the input file
         # train.py's baseline reads the target at t, so it can't be NaN.
         # ponytail: dropping gap rows shifts row-based lags across gaps; fine at <=20% missing (checked above).
         g.dropna(subset=[r.target]).to_csv(csv, index=False)
         config = Config.model_validate({
-            "model_name": f"{slug(r.target)}-{slug(group) if group else 'all'}-{r.horizon}-forecast",
+            "model_name": name,
             "task": "forecast",
             "source": {"path": str(csv), "time_column": dm.time_column},
             "target": r.target,
@@ -190,16 +217,16 @@ class Session:
         if not r.is_forecast:
             return (f"I can only build forecasts right now. "
                     f"Did you want to forecast {r.target or 'one of: ' + ', '.join(self.targets)}?")
-        if r.unknown_names:
-            names, r.unknown_names = r.unknown_names, []
-            self.request = r
+        if r.unknown_names:  # keep the previous request: a typo must not swap the station
+            names = r.unknown_names
             return (f"I couldn't find {', '.join(names)}. "
                     f"Available measurements: {', '.join(self.targets)}"
                     + (f"; places: {', '.join(self.group_names)}" if self.group_names else ""))
         if r.target is None:
             self.request = r
             return f"Which measurement should I forecast? Options: {', '.join(self.targets)}"
-        if self.state == "review" and r.approved:
+        same = lambda a: a.model_dump(exclude={"approved", "unknown_names", "is_forecast"})
+        if self.state == "review" and r.approved and same(r) == same(self.request):
             return self._save()
         r.approved = False
         self.request = r
