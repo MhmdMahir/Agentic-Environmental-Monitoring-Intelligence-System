@@ -115,3 +115,21 @@
 1795014268: mosquitto version 2.1.2 running
 1795016045: mosquitto version 2.1.2 terminating
 1795016045: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795171360: mosquitto version 2.1.2 starting
+1795171360: Config loaded from /mosquitto/config/mosquitto.conf.
+1795171360: Bridge support available.
+1795171360: Persistence support available.
+1795171360: TLS support available.
+1795171360: TLS-PSK support available.
+1795171360: Websockets support available.
+1795171360: Opening ipv4 listen socket on port 1883.
+1795171360: Opening ipv6 listen socket on port 1883.
+1795171360: Opening ipv4 listen socket on port 9001.
+1795171360: Opening ipv6 listen socket on port 9001.
+1795171360: mosquitto version 2.1.2 running
+1795173161: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795174962: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795176762: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795178563: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795180364: Saving in-memory database to /mosquitto/data//mosquitto.db.
+1795182165: Saving in-memory database to /mosquitto/data//mosquitto.db.
