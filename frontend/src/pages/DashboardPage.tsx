@@ -47,6 +47,7 @@ import type { ReactNode } from "react";
 import UsersPage from "./UsersPage";
 import AccountPage from "./AccountPage";
 import SensorsPage from "./SensorsPage";
+import ModelsPage from "./ModelsPage";
 import VdsPage from "./VdsPage";
 import DashboardLayout from "@/components/watermelon/tallie-dashboard/dashboard-layout";
 import {
@@ -435,7 +436,6 @@ function DashboardContent() {
 
 const blankRoutes = new Set([
   "/transactions",
-  "/model-management",
   "/model-testing",
   "/model-deployment",
   "/integrations",
@@ -452,6 +452,8 @@ function DashboardRoute() {
       <SensorsPage />
     ) : pathname === "/vds" ? (
       <VdsPage />
+    ) : pathname === "/model-management" ? (
+      <ModelsPage />
     ) : pathname === "/account" ? (
       <AccountPage />
     ) : blankRoutes.has(pathname) ? null : (
