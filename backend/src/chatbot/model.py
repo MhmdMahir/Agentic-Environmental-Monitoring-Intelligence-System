@@ -2,12 +2,14 @@ from functools import cache
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import wrap_model_call
+from langchain_core.messages import SystemMessage
 from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from src.chatbot.config import chatbot_settings
+from src.company.context import company_context
 from src.chatbot.tools import ChatContext, get_database_schema, get_my_profile, search_inventory
 
 TOOLS = [get_database_schema, get_my_profile, search_inventory]
@@ -22,6 +24,13 @@ def last_turns(request, handler):
     if len(starts) > MAX_TURNS:
         request = request.override(messages=request.messages[starts[-MAX_TURNS]:])
     return handler(request)
+
+
+@wrap_model_call
+def company_prompt(request, handler):
+    """The org's company description as the system message, read fresh each call so admin edits apply at once."""
+    ctx = company_context(request.runtime.context.owner)
+    return handler(request.override(system_message=SystemMessage(ctx)) if ctx else request)
 
 
 def make_model(
@@ -49,7 +58,7 @@ def make_model(
     )
 
 
-def build_agent(model, system_prompt: str | None, tools: list, checkpointer=None):
+def build_agent(model, system_prompt: str | None, tools: list, checkpointer=None, middleware=()):
     """The agent with no storage choice: get_agent() adds Postgres history, evals pass none."""
     return create_agent(
         model,
@@ -57,7 +66,7 @@ def build_agent(model, system_prompt: str | None, tools: list, checkpointer=None
         system_prompt=system_prompt,
         context_schema=ChatContext,
         checkpointer=checkpointer,
-        middleware=[last_turns],
+        middleware=[last_turns, *middleware],
     )
 
 
@@ -71,4 +80,4 @@ def get_agent():
     )
     checkpointer = PostgresSaver(pool)
     checkpointer.setup()  # creates checkpoint tables on first run
-    return build_agent(make_model(), None, TOOLS, checkpointer)
+    return build_agent(make_model(), None, TOOLS, checkpointer, [company_prompt])

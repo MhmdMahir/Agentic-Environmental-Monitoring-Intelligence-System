@@ -112,3 +112,33 @@ def test_profile_tool_is_scoped_to_context_and_hides_secrets(monkeypatch):
     monkeypatch.setattr(tools, "org_sdk", lambda org: S() if org == "org" else None)
     out = tools.get_my_profile.func(runtime=type("RT", (), {"context": tools.ChatContext("org", "u")})())
     assert out == {"name": "u", "displayName": "U", "email": "u@x.com", "roles": ["viewer"]}
+
+
+def _through_company_prompt(monkeypatch, *contexts):
+    """Run company_prompt once per context; return the system_message each handler call saw."""
+    from types import SimpleNamespace
+
+    from langchain.agents.middleware import ModelRequest
+
+    from src.chatbot import model
+    from src.chatbot.tools import ChatContext
+
+    it = iter(contexts)
+    monkeypatch.setattr(model, "company_context", lambda owner: next(it))
+    seen = []
+    for _ in contexts:
+        req = ModelRequest(model=None, messages=[], runtime=SimpleNamespace(context=ChatContext(owner="o", name="u")))
+        model.company_prompt.wrap_model_call(req, lambda r: seen.append(r.system_message))
+    return seen
+
+
+def test_company_prompt_sets_system_message(monkeypatch):
+    assert [m.text for m in _through_company_prompt(monkeypatch, "CTX")] == ["CTX"]
+
+
+def test_company_prompt_skips_empty(monkeypatch):
+    assert _through_company_prompt(monkeypatch, "") == [None]
+
+
+def test_company_prompt_reads_each_call(monkeypatch):
+    assert [m.text for m in _through_company_prompt(monkeypatch, "A", "B")] == ["A", "B"]

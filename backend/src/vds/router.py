@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.admin.deps import chatbot
+from src.company.context import company_context
 from src.db import get_pool
 
 log = logging.getLogger(__name__)
@@ -121,6 +122,9 @@ def send_message(chat_id: str, body: MessageIn, user: dict = Depends(chatbot), a
     if row["session"] and row["session"]["state"] == "done":
         raise HTTPException(409, "This chat is finished. Start a new chat.")
     out_dir = settings.VDS_OUT_DIR / str(row["id"])
+    if ctx := company_context(user["owner"]):  # business context first, before the agent reads data or questions
+        base = ask
+        ask = lambda prompt, schema: base(ctx + prompt, schema)  # noqa: E731
     try:
         s = (Session.from_state(settings.VDS_DATA_PATH, out_dir, ask, row["session"]) if row["session"]
              else Session(settings.VDS_DATA_PATH, out_dir, ask))
