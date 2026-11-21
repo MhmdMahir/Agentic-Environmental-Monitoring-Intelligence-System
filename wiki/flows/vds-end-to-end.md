@@ -54,7 +54,6 @@ Both are plugged into the app in `backend/src/main.py`.
 | [config.py](../../backend/vds/config.py) | The `Config` schema: the contract between the agent and the trainer. Validates things like "forecast needs a horizon" and "target can't also be a feature". |
 | [tasks.py](../../backend/vds/tasks.py) | Everything MLflow + queue: the Celery app, the `train` task, `enqueue`, `create_run`, `fail_run`, `run_status`, and the model registry helpers `list_versions` / `review_version`. |
 | [train.py](../../backend/vds/train.py) | The actual training: extract CSV → time-ordered split → build features (lags, rolling windows, hour/day) → FLAML AutoML → evaluate vs baseline → register in MLflow with `status=pending_review`. Also runnable by hand: `python -m vds.train --config ...`. |
-| [fetch_occupancy.py](../../backend/vds/fetch_occupancy.py) | One-off script that downloads a sample dataset. Not part of the live flow. |
 | [HYPOTHESIS_AGENT.md](../../backend/vds/HYPOTHESIS_AGENT.md), [README.md](../../backend/vds/README.md) | Human docs for the agent and how to run things. |
 
 ### Frontend and infra
