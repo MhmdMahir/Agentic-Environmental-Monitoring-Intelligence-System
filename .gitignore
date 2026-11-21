@@ -10,3 +10,4 @@ backend/casdoor_cert.pem
 docs
 rustfs-data
 data/vds/hypotheses/
+.claude/skills/open-knowledge/
