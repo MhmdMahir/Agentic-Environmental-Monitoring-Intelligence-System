@@ -59,3 +59,89 @@ export const monitoringService = {
       `/monitoring/readings?sensor_id=${sensorId}&hours=${hours}`
     ),
 };
+
+export type SensorSeries = {
+  sensor: Sensor;
+  history: ReadingResponse;
+};
+
+export const MAIN_PARAMETERS = [
+  "pm1",
+  "pm25",
+  "temperature",
+  "relativehumidity",
+] as const;
+
+export type MainParameter =
+  (typeof MAIN_PARAMETERS)[number];
+
+// Fetch multiple parameter histories for one location.
+export async function getLocationSeries(
+  locationId: number,
+  hours: number
+): Promise<SensorSeries[]> {
+  const sensors =
+    await monitoringService.sensors(locationId);
+
+  const selected = MAIN_PARAMETERS.flatMap(
+    (parameter) => {
+      const sensor = sensors.find(
+        (s) =>
+          s.sensor_type.toLowerCase() === parameter &&
+          s.reading_count > 0
+      );
+
+      return sensor ? [sensor] : [];
+    }
+  );
+
+  return Promise.all(
+    selected.map(async (sensor) => ({
+      sensor,
+      history: await monitoringService.readings(
+        sensor.sensor_id,
+        hours
+      ),
+    }))
+  );
+}
+
+// Fetch the same parameter across many stations.
+export async function getComparisonSeries(
+  locations: Location[],
+  parameter: MainParameter,
+  hours: number
+) {
+  const results = await Promise.all(
+    locations.map(async (location) => {
+      const sensors =
+        await monitoringService.sensors(
+          location.location_id
+        );
+
+      const sensor = sensors.find(
+        (s) =>
+          s.sensor_type.toLowerCase() === parameter &&
+          s.reading_count > 0
+      );
+
+      if (!sensor) return null;
+
+      const history = await monitoringService.readings(
+        sensor.sensor_id,
+        hours
+      );
+
+      return {
+        location,
+        sensor,
+        history,
+      };
+    })
+  );
+
+  return results.filter(
+    (result): result is NonNullable<typeof result> =>
+      result !== null
+  );
+}
