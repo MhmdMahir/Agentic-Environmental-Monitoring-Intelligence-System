@@ -1,265 +1,214 @@
-
 import { useEffect, useState } from "react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ArrowsCounterClockwiseIcon,
+  FileIcon,
+  HomeIcon,
+  LinkIcon,
+  TimelineCheckIcon,
+} from "@/components/watermelon/tallie-dashboard/components/tallie/icons";
+
+import MonitoringHistory from "./MonitoringHistory";
 import {
   monitoringService,
   type Location,
   type Sensor,
-  type ReadingResponse,
   type Summary,
 } from "../services/monitoringService";
 
-export default function MonitoringDashboard() {
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [sensors, setSensors] = useState<Sensor[]>([]);
-  const [locationId, setLocationId] = useState<number | null>(null);
-  const [sensorId, setSensorId] = useState<number | null>(null);
-  const [hours, setHours] = useState(168);
-  const [history, setHistory] = useState<ReadingResponse | null>(null);
-  const [error, setError] = useState("");
+const metrics = [
+  { key: "locations", label: "Stations", Icon: HomeIcon },
+  { key: "devices", label: "Devices", Icon: LinkIcon },
+  { key: "sensors", label: "Sensors", Icon: TimelineCheckIcon },
+  { key: "readings", label: "Stored readings", Icon: FileIcon },
+] as const;
 
-  // Fetch summary and available locations
+const parameterLabels: Record<string, string> = {
+  pm1: "PM₁",
+  pm25: "PM₂.₅",
+  temperature: "Temperature",
+  relativehumidity: "Relative humidity",
+  um003: "Particles ≥ 0.3 µm",
+};
+
+const selectClass =
+  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
+
+function sensorLabel(sensor: Sensor) {
+  return parameterLabels[sensor.sensor_type.toLowerCase()] ?? sensor.sensor_type;
+}
+
+function sensorUnit(sensor: Sensor) {
+  return sensor.unit === "c" ? "°C" : sensor.unit ?? "";
+}
+
+function StationHistory({
+  locationId,
+  hours,
+  onHoursChange,
+}: {
+  locationId: number;
+  hours: number;
+  onHoursChange: (hours: number) => void;
+}) {
+  const [sensors, setSensors] = useState<Sensor[]>();
+  const [sensorId, setSensorId] = useState<number>();
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let active = true;
-
-    Promise.all([
-      monitoringService.summary(),
-      monitoringService.locations(),
-    ])
-      .then(([stats, locs]) => {
-        if (!active) return;
-        setSummary(stats);
-        setLocations(locs);
-        setLocationId(locs[0]?.location_id ?? null);
-      })
-      .catch((err) => {
-        if (active) setError(String(err));
-      });
-
-    return () => { active = false; };
-  }, []);
-
-  // Fetch sensors whenever the location changes
-  useEffect(() => {
-    let active = true;
-    setSensors([]);
-    setSensorId(null);
-    setHistory(null);
-
-    if (locationId === null) return;
-
     monitoringService.sensors(locationId)
-      .then((items) => {
+      .then(items => {
         if (!active) return;
+        const populated = items.filter(sensor => sensor.reading_count > 0);
+        const preferred = populated.find(sensor => sensor.sensor_type.toLowerCase() === "pm25");
         setSensors(items);
-        setSensorId(
-          items.find(s => s.reading_count > 0)?.sensor_id ?? null
-        );
+        setSensorId((preferred ?? populated[0])?.sensor_id);
       })
-      .catch((err) => {
-        if (active) setError(String(err));
+      .catch(() => {
+        if (active) setError(true);
       });
 
     return () => { active = false; };
-  }, [locationId]);
+  }, [locationId, attempt]);
 
-  // Fetch readings and refresh every 60 seconds
-  useEffect(() => {
-    let active = true;
-    setHistory(null);
-
-    if (sensorId === null) return;
-
-    async function refresh() {
-      try {
-        const data = await monitoringService.readings(
-          sensorId as number, hours
-        );
-        if (active) {
-          setHistory(data);
-          setError("");
-        }
-      } catch (err) {
-        if (active) setError(String(err));
-      }
-    }
-
-    void refresh();
-
-    const interval = window.setInterval(
-      () => void refresh(), 60000
-    );
-
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [sensorId, hours]);
-
-  const selectedSensor = sensors.find(
-    s => s.sensor_id === sensorId
-  );
-
-  const data = (history?.readings ?? []).map(r => ({
-    time: new Date(r.recorded_at).getTime(),
-    value: r.value,
-  }));
-
-  const lastReading = history?.readings.at(-1);
+  const sensor = sensors?.find(item => item.sensor_id === sensorId);
 
   return (
-    <main className="space-y-6 p-6">
-      <h1 className="text-3xl font-semibold">
-        Environmental Monitoring Dashboard
-      </h1>
-
-      {error && (
-        <p role="alert" className="text-red-500">
-          {error}
-        </p>
-      )}
-
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {Object.entries(summary ?? {}).map(([key, value]) => (
-          <div key={key} className="rounded-xl border p-4">
-            <p className="capitalize text-muted-foreground">
-              {key}
-            </p>
-            <p className="text-2xl font-bold">
-              {Number(value).toLocaleString()}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <label className="space-y-2">
-          <span>Location</span>
-          <select
-            className="w-full rounded border bg-background p-2"
-            value={locationId ?? ""}
-            onChange={e => setLocationId(Number(e.target.value))}
-          >
-            <option value="" disabled>Select location</option>
-            {locations.map(loc => (
-              <option key={loc.location_id} value={loc.location_id}>
-                {loc.location_name}
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2 text-sm font-medium">
+          <label htmlFor="monitoring-sensor">Sensor</label>
+          <select id="monitoring-sensor" className={selectClass} value={sensorId ?? ""}
+            disabled={!sensor} onChange={event => setSensorId(Number(event.target.value))}>
+            <option value="" disabled>{sensors ? "No sensors with readings" : "Select sensor"}</option>
+            {sensors?.map(item => (
+              <option key={item.sensor_id} value={item.sensor_id} disabled={!item.reading_count}>
+                {sensorLabel(item)}{sensorUnit(item) ? ` (${sensorUnit(item)})` : ""} · #{item.sensor_id}
               </option>
             ))}
           </select>
-        </label>
-
-        <label className="space-y-2">
-          <span>Sensor</span>
-          <select
-            className="w-full rounded border bg-background p-2"
-            value={sensorId ?? ""}
-            onChange={e => setSensorId(Number(e.target.value))}
-          >
-            <option value="" disabled>Select sensor</option>
-            {sensors.map(sensor => (
-              <option
-                key={sensor.sensor_id}
-                value={sensor.sensor_id}
-                disabled={sensor.reading_count === 0}
-              >
-                {sensor.sensor_type} ({sensor.reading_count} rows)
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="space-y-2">
-          <span>Historical range</span>
-          <select
-            className="w-full rounded border bg-background p-2"
-            value={hours}
-            onChange={e => setHours(Number(e.target.value))}
-          >
+        </div>
+        <div className="grid gap-2 text-sm font-medium">
+          <label htmlFor="monitoring-range">Historical range</label>
+          <select id="monitoring-range" className={selectClass} value={hours} disabled={!sensor}
+            onChange={event => onHoursChange(Number(event.target.value))}>
             <option value={24}>24 hours</option>
             <option value={168}>7 days</option>
             <option value={720}>30 days</option>
             <option value={1440}>60 days</option>
           </select>
-        </label>
-      </div>
-
-      <section className="rounded-xl border p-5">
-        <h2 className="text-xl font-semibold">
-          {selectedSensor?.sensor_type ?? "Sensor"} Trend
-        </h2>
-
-        <p className="mt-2 text-sm text-muted-foreground">
-          Latest stored reading:{" "}
-          {lastReading
-            ? `${lastReading.value} ${selectedSensor?.unit ?? ""}`
-            : "Not available"}
-        </p>
-
-        <p className="text-sm text-muted-foreground">
-          Last measurement:{" "}
-          {history?.latest_recorded_at
-            ? new Date(history.latest_recorded_at)
-                .toLocaleString("en-MY", {
-                  timeZone: "Asia/Kuala_Lumpur",
-                })
-            : "Not available"}
-        </p>
-
-        <div className="mt-5 h-80">
-          {data.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="time"
-                  type="number"
-                  scale="time"
-                  domain={["dataMin", "dataMax"]}
-                  tickFormatter={value =>
-                    new Date(Number(value)).toLocaleDateString("en-MY", {
-                      timeZone: "Asia/Kuala_Lumpur",
-                    })
-                  }
-                />
-                <YAxis />
-                <Tooltip
-                  labelFormatter={value =>
-                    new Date(Number(value)).toLocaleString("en-MY", {
-                      timeZone: "Asia/Kuala_Lumpur",
-                    })
-                  }
-                />
-                <Line
-                  dataKey="value"
-                  stroke="#16a34a"
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="text-muted-foreground">
-              No measurements to display.
-            </p>
-          )}
         </div>
-      </section>
+      </div>
+      {error && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">Could not load sensors for this station.</p>
+          <Button variant="outline" size="sm" onClick={() => {
+            setError(false);
+            setAttempt(attempt + 1);
+          }}>
+            <ArrowsCounterClockwiseIcon aria-hidden="true" /> Retry
+          </Button>
+        </div>
+      )}
+      {!sensors && !error && <Skeleton aria-label="Loading sensors" className="h-80 rounded-xl" />}
+      {sensors && !sensor && (
+        <p role="status" className="text-sm text-muted-foreground">No measurements for this station.</p>
+      )}
+      {sensor && (
+        <MonitoringHistory key={`${sensor.sensor_id}:${hours}`} sensorId={sensor.sensor_id}
+          label={sensorLabel(sensor)} unit={sensorUnit(sensor)} hours={hours} />
+      )}
+    </>
+  );
+}
 
-      <p className="text-xs text-muted-foreground">
-        Source: OpenAQ hourly historical data.
-        Refreshes from PostgreSQL every 60 seconds.
-      </p>
-    </main>
+export default function MonitoringDashboard() {
+  const [summary, setSummary] = useState<Summary>();
+  const [locations, setLocations] = useState<Location[]>();
+  const [locationId, setLocationId] = useState<number>();
+  const [hours, setHours] = useState(168);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([monitoringService.summary(), monitoringService.locations()])
+      .then(([stats, stations]) => {
+        if (!active) return;
+        setSummary(stats);
+        setLocations(stations);
+        setLocationId((stations.find(station => station.sensor_count > 0) ?? stations[0])?.location_id);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+
+    return () => { active = false; };
+  }, [attempt]);
+
+  return (
+    <div className="flex flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
+      <header>
+        <h1 className="font-serif text-3xl leading-snug tracking-tight">Environmental Monitoring</h1>
+        <p className="text-sm text-muted-foreground">
+          Historical OpenAQ measurements. Each range ends at the selected sensor’s latest stored reading.
+        </p>
+      </header>
+
+      {error && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">Could not load the OpenAQ dashboard.</p>
+          <Button variant="outline" size="sm" onClick={() => {
+            setError(false);
+            setAttempt(attempt + 1);
+          }}>
+            <ArrowsCounterClockwiseIcon aria-hidden="true" /> Retry
+          </Button>
+        </div>
+      )}
+
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="OpenAQ network totals">
+        {metrics.map(({ key, label, Icon }) => (
+          <div key={key} className="rounded-xl border bg-zinc-50 p-4 dark:bg-card">
+            <dt className="flex items-center gap-2 text-sm font-medium">
+              <Icon aria-hidden="true" className="size-5 shrink-0" />
+              {label}
+            </dt>
+            <dd className="mt-4 text-2xl font-medium tabular-nums">
+              {summary ? summary[key].toLocaleString("en-MY") : error ? "—" : (
+                <Skeleton aria-label="Loading total" className="h-8 w-20 max-w-full" />
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {locations?.length === 0 && (
+        <p role="status" className="rounded-xl border bg-zinc-50 p-4 text-sm dark:bg-card">
+          No OpenAQ stations are available for your organisation.
+        </p>
+      )}
+      {locationId !== undefined && (
+        <section className="space-y-4" aria-labelledby="station-history">
+          <h2 id="station-history" className="text-lg font-medium">Station history</h2>
+          <div className="grid gap-2 text-sm font-medium">
+            <label htmlFor="monitoring-station">Station</label>
+            <select id="monitoring-station" className={selectClass} value={locationId}
+              onChange={event => setLocationId(Number(event.target.value))}>
+              {locations?.map(station => (
+                <option key={station.location_id} value={station.location_id}>
+                  {station.location_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <StationHistory key={locationId} locationId={locationId} hours={hours} onHoursChange={setHours} />
+        </section>
+      )}
+    </div>
   );
 }
