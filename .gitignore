@@ -7,6 +7,5 @@ logs
 __pycache__/
 NOTES.md
 backend/casdoor_cert.pem
-docs
 rustfs-data/
 mosquitto/log/
