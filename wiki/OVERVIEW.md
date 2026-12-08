@@ -19,6 +19,7 @@ Once generated, this page carries: what the project is, a big-picture architectu
 ## Navigation
 
 - Architecture — system boundaries, layers, subsystems
+  - [VDS chatbot](./architecture/vds-chatbot.md) — user flow, component diagram, design decisions
 - Modules — one page per package / module
 - Flows — key end-to-end sequences
   - [VDS end to end](./flows/vds-end-to-end.md) — chat question → hypothesis → training → model review

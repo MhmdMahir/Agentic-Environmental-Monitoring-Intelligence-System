@@ -11,7 +11,8 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
-    # The browser makes a new one per page load, so each load starts a fresh conversation. Empty = the user's old single thread.
+    # The browser makes a new one per page load, so each load starts a fresh conversation.
+    # Empty = the user's old single thread.
     chat_id: str = Field(default="", max_length=64, pattern=r"^[\w-]*$")
 
 
@@ -22,7 +23,8 @@ def _config(body: ChatIn, user: dict) -> dict:
 
 
 def _agent():
-    # Imported lazily: the agent needs OPENROUTER_API_KEY and Postgres, which shouldn't be required just to boot the app.
+    # Imported lazily: the agent needs OPENROUTER_API_KEY and Postgres,
+    # which shouldn't be required just to boot the app.
     from src.chatbot.model import get_agent
 
     return get_agent()
@@ -42,12 +44,17 @@ def chat_stream(body: ChatIn, user: dict = Depends(chatbot)):
     config = _config(body, user)
     ctx = ChatContext(owner=user["owner"], name=user["name"])
     stream = _agent().stream(
-        {"messages": [("user", body.message)]}, config, context=ctx, stream_mode="messages", version="v2"
+        {"messages": [("user", body.message)]},
+        config,
+        context=ctx,
+        stream_mode="messages",
+        version="v2",
     )
 
     def text():
         for part in stream:
-            # This stream also replays ToolMessages, whose .text is the raw tool JSON, so keep model output only.
+            # This stream also replays ToolMessages, whose .text is the raw tool JSON,
+            # so keep model output only.
             token = part["data"][0]
             if isinstance(token, AIMessage) and token.text:
                 yield token.text

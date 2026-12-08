@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from langchain.tools import ToolRuntime, tool
+
 from src.admin.casdoor import org_sdk
 from src.db import get_pool
 
@@ -25,7 +26,8 @@ def get_database_schema() -> str:
     tables: dict[str, list[str]] = {}
     for r in rows:
         tables.setdefault(r["table_name"], []).append(
-            f"  {r['column_name']} {r['data_type']}{'' if r['is_nullable'] == 'YES' else ' NOT NULL'}"
+            f"  {r['column_name']} {r['data_type']}"
+            f"{'' if r['is_nullable'] == 'YES' else ' NOT NULL'}"
         )
     return "\n".join(f"{t}\n" + "\n".join(cols) for t, cols in tables.items())
 
@@ -60,7 +62,11 @@ def _tree(q: str, locs: list[dict], devs: list[dict], sens: list[dict]) -> list[
                 continue
             dev_hit = loc_hit or _hit(q, dev["device_name"], dev["serial_no"], dev["device_type"])
             sensors = [
-                {"sensor_name": s["sensor_name"], "sensor_type": s["sensor_type"], "unit": s["unit"]}
+                {
+                    "sensor_name": s["sensor_name"],
+                    "sensor_type": s["sensor_type"],
+                    "unit": s["unit"],
+                }
                 for s in sens
                 if s["device_id"] == dev["device_id"]
                 and (dev_hit or _hit(q, s["sensor_name"], s["sensor_type"], s["unit"]))
@@ -75,7 +81,13 @@ def _tree(q: str, locs: list[dict], devs: list[dict], sens: list[dict]) -> list[
                     }
                 )
         if loc_hit or devices:
-            out.append({"location_name": loc["location_name"], "address": loc["address"], "devices": devices})
+            out.append(
+                {
+                    "location_name": loc["location_name"],
+                    "address": loc["address"],
+                    "devices": devices,
+                }
+            )
     return out
 
 
@@ -83,22 +95,26 @@ def _tree(q: str, locs: list[dict], devs: list[dict], sens: list[dict]) -> list[
 def search_inventory(query: str, runtime: ToolRuntime[ChatContext]) -> list[dict] | str:
     """Search this company's active locations, devices and sensors.
 
-    Matches the query, case-insensitively, against names, addresses, serial numbers, types and units.
+    Matches the query, case-insensitively, against names, addresses, serial numbers,
+    types and units.
     Leave the query empty to list everything (for "list all" and "how many" questions).
-    Returns a tree of locations, each with its devices and their sensors. Inactive items are left out.
+    Returns a tree of locations, each with its devices and their sensors.
+    Inactive items are left out.
     An empty list means nothing matches: say so, do not retry with broader or guessed terms.
     """
     q = query.strip().lower()  # "" matches every row in _hit, so a blank query lists everything
     with get_pool().connection() as conn:
         company = conn.execute(
-            "SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": runtime.context.owner}
+            "SELECT company_id FROM company WHERE casdoor_org = %(org)s",
+            {"org": runtime.context.owner},
         ).fetchone()
         if not company:
             return "No company for this org"
         params = {"cid": company["company_id"]}
         # Only the fields _tree copies out reach the model: no ids, timestamps or status.
         locs = conn.execute(
-            "SELECT * FROM location WHERE company_id = %(cid)s AND status = 'active' ORDER BY location_id",
+            "SELECT * FROM location WHERE company_id = %(cid)s AND status = 'active' "
+            "ORDER BY location_id",
             params,
         ).fetchall()
         devs = conn.execute(

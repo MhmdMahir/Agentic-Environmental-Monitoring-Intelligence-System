@@ -24,7 +24,9 @@ def _description(sql: str, params: dict) -> dict:
 
 @router.get("/description")
 def read_description(user: dict = Depends(current_user)):
-    return _description("SELECT description FROM company WHERE casdoor_org = %(org)s", {"org": user["owner"]})
+    return _description(
+        "SELECT description FROM company WHERE casdoor_org = %(org)s", {"org": user["owner"]}
+    )
 
 
 @router.put("/description")

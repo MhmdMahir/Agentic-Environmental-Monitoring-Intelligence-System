@@ -35,7 +35,9 @@ def row(sql: str, params: dict) -> dict:
 
 
 def company_id(user: dict = Depends(org_admin)) -> int:
-    found = rows("SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": user["owner"]})
+    found = rows(
+        "SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": user["owner"]}
+    )
     if not found:
         raise HTTPException(403, "No company for this org")
     return found[0]["company_id"]
@@ -123,7 +125,9 @@ def drop_location(loc_id: int, cid: int = Depends(company_id)):
 @router.get("/locations/{loc_id}/devices")
 def list_devices(loc_id: int, cid: int = Depends(company_id)):
     require("location", "location_id", LOC, loc_id, cid)
-    return rows("SELECT * FROM device WHERE location_id = %(id)s ORDER BY device_id", {"id": loc_id})
+    return rows(
+        "SELECT * FROM device WHERE location_id = %(id)s ORDER BY device_id", {"id": loc_id}
+    )
 
 
 @router.post("/locations/{loc_id}/devices", status_code=201)

@@ -136,4 +136,9 @@ def invite(body: InviteIn, admin: dict = Depends(org_admin)):
         send_invite(body.email, body.name, org_display_name(org), password)
     except Exception:
         raise HTTPException(502, "user created, email failed")
-    return {"name": body.name, "email": body.email, "role": body.role, "features": sorted(body.features)}
+    return {
+        "name": body.name,
+        "email": body.email,
+        "role": body.role,
+        "features": sorted(body.features),
+    }

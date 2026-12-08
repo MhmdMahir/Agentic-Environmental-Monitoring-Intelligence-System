@@ -70,7 +70,8 @@ class PasswordIn(BaseModel):
 
 @router.post("/password")
 def change_password(body: PasswordIn, user: dict = Depends(current_user)):
-    # Check the current password first: the SDK call runs with the app's credentials, not the user's.
+    # Check the current password first:
+    # the SDK call runs with the app's credentials, not the user's.
     check = User()
     check.owner, check.name, check.password = user["owner"], user["name"], body.old_password
     if not sdk.check_user_password(check):

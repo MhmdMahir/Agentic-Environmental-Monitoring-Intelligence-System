@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { currentUser } from "@/components/watermelon/tallie-dashboard/data";
 import { cn } from "@/lib/utils";
 
-// Backend: backend/src/vds/models.py (MLflow registry via backend/vds/tasks.py).
+// Backend: backend/src/vds/router.py (MLflow registry via backend/vds/tasks.py).
 type Version = {
   name: string;
   version: string;

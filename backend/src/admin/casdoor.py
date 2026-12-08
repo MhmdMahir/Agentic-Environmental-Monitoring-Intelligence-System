@@ -22,7 +22,9 @@ def ensure_role(s, name: str, description: str) -> None:
 
 
 def set_features(s, username: str, wanted: set[str]) -> None:
-    current = {r.name[len(PREFIX):] for r in s.get_user_roles(username) if r.name.startswith(PREFIX)}
+    current = {
+        r.name[len(PREFIX) :] for r in s.get_user_roles(username) if r.name.startswith(PREFIX)
+    }
     for f in wanted - current:
         ensure_role(s, PREFIX + f, f"Access to {f}")
         s.assign_role_to_user(username, PREFIX + f)
@@ -41,7 +43,8 @@ def set_role(s, username: str, wanted: str) -> None:
 
 
 def set_suspended(s, user, suspended: bool) -> None:
-    # Casdoor refuses new logins for isForbidden users; an already-issued token lives until it expires.
+    # Casdoor refuses new logins for isForbidden users;
+    # an already-issued token lives until it expires.
     user.isForbidden = suspended
     s.update_user(user)
 
@@ -58,8 +61,8 @@ def list_users(s) -> list[dict]:
         {
             "name": u.name,
             "email": u.email,
-            "role": next((r.name[len(ROLE_PREFIX):] for r in mine(roles, u)), ROLES[0]),
-            "features": sorted(r.name[len(PREFIX):] for r in mine(features, u)),
+            "role": next((r.name[len(ROLE_PREFIX) :] for r in mine(roles, u)), ROLES[0]),
+            "features": sorted(r.name[len(PREFIX) :] for r in mine(features, u)),
             "suspended": bool(u.isForbidden),
             "isAdmin": bool(u.isAdmin),
         }

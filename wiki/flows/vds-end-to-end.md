@@ -22,7 +22,7 @@ The designs behind stages 2 and 3 are in `docs/superpowers/specs/2026-11-21-vds-
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>VdsPage.tsx / ModelsPage.tsx] -->|HTTP /vds/...| A[FastAPI API<br/>src/vds/router.py<br/>src/vds/models.py]
+  B[Browser<br/>VdsPage.tsx / ModelsPage.tsx] -->|HTTP /vds/...| A[FastAPI API<br/>src/vds/router.py]
   A -->|chat state| P[(Postgres<br/>vds_chat table)]
   A -->|asks to read layout<br/>and parse text| L[LLM via OpenRouter]
   A -->|create run, read status,<br/>list + tag versions| M[(MLflow<br/>port 5001)]
@@ -39,10 +39,9 @@ Five running things: the **browser**, the **API**, **Postgres** (stores chats), 
 
 | File | Job |
 |---|---|
-| [router.py](../../backend/src/vds/router.py) | Chat endpoints: list/create/get/delete chats, `POST /vds/chats/{id}/messages` (talk to the agent), `GET /vds/chats/{id}/runs` (training status). On approval it creates the MLflow runs and queues the jobs. |
-| [models.py](../../backend/src/vds/models.py) | Model Management endpoints: `GET /vds/models` (list every version) and `POST /vds/models/{name}/versions/{version}/review` (approve/reject, operators only). Thin: all MLflow work is in `vds/tasks.py`. |
+| [router.py](../../backend/src/vds/router.py) | Chat endpoints: list/create/get/delete chats, `POST /vds/chats/{id}/messages` (talk to the agent), `GET /vds/chats/{id}/runs` (training status). On approval it creates the MLflow runs and queues the jobs. Also the Model Management endpoints: `GET /vds/models` (list every version) and `POST /vds/models/{name}/versions/{version}/review` (approve/reject, operators only), with all MLflow work in `vds/tasks.py`. |
 
-Both are plugged into the app in `backend/src/main.py`.
+It's plugged into the app in `backend/src/main.py`.
 
 ### Backend: the VDS logic (`backend/vds/`)
 
@@ -173,7 +172,7 @@ Why the run is created **before** queueing: the page can show "Queued" right awa
 sequenceDiagram
   actor O as Operator
   participant FE as ModelsPage.tsx
-  participant API as models.py
+  participant API as router.py
   participant T as tasks.py
   participant ML as MLflow registry
 
@@ -219,8 +218,8 @@ The same flow in words, following one model's life:
 | Redis down at approval | 503, run marked FAILED "training queue unavailable" | `send_message` + `fail_run` |
 | Training crashes (bad path, FLAML error) | Training card shows the error text | `train()` in tasks.py marks the run FAILED |
 | Training takes > ~28 min | Run fails via soft time limit instead of hanging on "running" | `soft_time_limit=1700` |
-| MLflow down when listing/reviewing | 502 "Can't reach MLflow" | models.py, `list_runs` |
-| Viewer tries to approve | 403 | `Depends(operator)` in models.py |
+| MLflow down when listing/reviewing | 502 "Can't reach MLflow" | `list_models`, `review_model`, `list_runs` in router.py |
+| Viewer tries to approve | 403 | `Depends(operator)` on `review_model` in router.py |
 
 Known shortcuts (marked `ponytail:` in the code): one fixed dataset for every chat; the review lock only works inside one API process; listing does one MLflow call per version.
 
