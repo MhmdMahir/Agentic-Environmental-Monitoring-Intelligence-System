@@ -2,6 +2,7 @@ from functools import cache
 
 from langchain.agents import create_agent
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -36,12 +37,14 @@ def build_agent(model, system_prompt: str | None, tools: list, checkpointer=None
 
 @cache
 def get_agent():
-    """Agent whose per-thread chat history is persisted in Postgres."""
-    # autocommit + dict_row are required by PostgresSaver
-    pool = ConnectionPool(
-        chatbot_settings.DATABASE_URL,
-        kwargs={"autocommit": True, "row_factory": dict_row},
-    )
-    checkpointer = PostgresSaver(pool)
-    checkpointer.setup()  # creates checkpoint tables on first run
+    """Keep LangGraph bookkeeping outside the monitoring database."""
+    if chatbot_settings.CHAT_DATABASE_URL:
+        pool = ConnectionPool(
+            chatbot_settings.CHAT_DATABASE_URL,
+            kwargs={"autocommit": True, "row_factory": dict_row},
+        )
+        checkpointer = PostgresSaver(pool)
+        checkpointer.setup()
+    else:
+        checkpointer = InMemorySaver()
     return build_agent(make_model(), None, TOOLS, checkpointer)

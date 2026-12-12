@@ -4,33 +4,34 @@ from fastapi.testclient import TestClient
 
 from src.auth.dependencies import current_user
 from src.chatbot.config import chatbot_settings
+from src.company import settings
 from src.main import app
 
 client = TestClient(app)
 A, B = "t-inv-a", "t-inv-b"
 
 
-def wipe(conn):
-    orgs = [A, B]
-    co = "SELECT company_id FROM company WHERE casdoor_org = ANY(%s)"
+def wipe(conn, ids):
+    co = "SELECT company_id FROM company WHERE company_id = ANY(%s)"
     loc = f"SELECT location_id FROM location WHERE company_id IN ({co})"
     dev = f"SELECT device_id FROM device WHERE location_id IN ({loc})"
-    conn.execute(f"DELETE FROM sensor WHERE device_id IN ({dev})", (orgs,))
-    conn.execute(f"DELETE FROM device WHERE location_id IN ({loc})", (orgs,))
-    conn.execute(f"DELETE FROM location WHERE company_id IN ({co})", (orgs,))
-    conn.execute("DELETE FROM company WHERE casdoor_org = ANY(%s)", (orgs,))
+    conn.execute(f"DELETE FROM sensor WHERE device_id IN ({dev})", (ids,))
+    conn.execute(f"DELETE FROM device WHERE location_id IN ({loc})", (ids,))
+    conn.execute(f"DELETE FROM location WHERE company_id IN ({co})", (ids,))
+    conn.execute("DELETE FROM company WHERE company_id = ANY(%s)", (ids,))
 
 
 @pytest.fixture(autouse=True)
-def db():
+def db(monkeypatch):
     with psycopg.connect(chatbot_settings.DATABASE_URL, autocommit=True) as conn:
-        wipe(conn)
+        cid = {}
+        monkeypatch.setattr(settings, "COMPANY_BY_ORG", cid)
         for org in (A, B):
-            conn.execute(
-                "INSERT INTO company (company_name, casdoor_org) VALUES (%s, %s)", (org, org)
-            )
+            cid[org] = conn.execute(
+                "INSERT INTO company (company_name) VALUES (%s) RETURNING company_id", (org,)
+            ).fetchone()[0]
         yield
-        wipe(conn)
+        wipe(conn, list(cid.values()))
     app.dependency_overrides.clear()
 
 

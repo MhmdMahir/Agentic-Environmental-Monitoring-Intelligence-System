@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from langchain.tools import ToolRuntime, tool
 from src.admin.casdoor import org_sdk
+from src.company import resolve_company
 from src.db import get_pool
 
 
@@ -90,12 +91,10 @@ def search_inventory(query: str, runtime: ToolRuntime[ChatContext]) -> list[dict
     """
     q = query.strip().lower()  # "" matches every row in _hit, so a blank query lists everything
     with get_pool().connection() as conn:
-        company = conn.execute(
-            "SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": runtime.context.owner}
-        ).fetchone()
-        if not company:
+        cid = resolve_company(conn, runtime.context.owner)
+        if cid is None:
             return "No company for this org"
-        params = {"cid": company["company_id"]}
+        params = {"cid": cid}
         # Only the fields _tree copies out reach the model: no ids, timestamps or status.
         locs = conn.execute(
             "SELECT * FROM location WHERE company_id = %(cid)s AND status = 'active' ORDER BY location_id",

@@ -1,220 +1,90 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useEffect, useMemo, useState } from 'react'
+import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { monitoringService, type History, type Sensor } from '../services/monitoringService'
+import { prepare, snapshot, timestamp } from '../replay'
+import SensorTrendChart, { Comparison } from './SensorTrendChart'
 
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatMYT } from "./SensorTrendChart";
-import {
-  monitoringService,
-  type ReadingResponse,
-} from "../services/monitoringService";
+function Replay({ history, sensors }: { history: History; sensors: Sensor[] }) {
+  const { times, series } = useMemo(() => prepare(history.readings, sensors), [history, sensors])
+  const last = times.length - 1
+  const [index, seek] = useState(last)
+  const [playing, play] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const at = times[index]
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setTimeout(() => {
+      seek(index + 1)
+      if (index + 1 === last) play(false)
+    }, 1000 / speed)
+    return () => window.clearTimeout(timer)
+  }, [index, last, playing, speed])
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const MYT_OFFSET = 8 * HOUR;
-const number = new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 });
-const dayLabel = new Intl.DateTimeFormat("en-MY", {
-  day: "numeric",
-  month: "short",
-  timeZone: "Asia/Kuala_Lumpur",
-});
-const hourLabel = new Intl.DateTimeFormat("en-MY", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "Asia/Kuala_Lumpur",
-});
-const axisStyle = { fill: "var(--muted-foreground)", fontSize: 12 };
-const tooltipStyle = {
-  background: "var(--popover)",
-  border: "1px solid var(--border)",
-  borderRadius: "var(--radius)",
-  color: "var(--popover-foreground)",
-};
-const card = "min-w-0 rounded-xl border bg-zinc-50 p-4 dark:bg-card";
+  function jump(i: number) {
+    play(false)
+    seek(i)
+  }
 
-function localMidnight(timestamp: number) {
-  return Math.floor((timestamp + MYT_OFFSET) / DAY) * DAY - MYT_OFFSET;
+  if (!times.length) return <p role="status">No readings in this window. Try a different sensor or range.</p>
+  const panels = series.map(group => ({ ...group, ...snapshot(group.rows, at) }))
+  return <>
+    <section aria-label="Historical playback" className="rounded-xl border bg-secondary p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button size="icon" variant="outline" aria-label="Previous timestamp" disabled={!index} onClick={() => jump(index - 1)}><SkipBack /></Button>
+          <Button disabled={!last} className="w-24" onClick={() => {
+            if (index === last) seek(0)
+            play(!playing)
+          }}>
+            {playing ? <Pause /> : <Play />}{playing ? 'Pause' : index === last ? 'Replay' : index ? 'Resume' : 'Play'}
+          </Button>
+          <Button size="icon" variant="outline" aria-label="Next timestamp" disabled={index === last} onClick={() => jump(index + 1)}><SkipForward /></Button>
+          <select aria-label="Playback speed" className="h-9 rounded-lg border bg-background px-2 text-sm" value={speed}
+            onChange={e => setSpeed(Number(e.target.value))}>
+            {[0.5, 1, 2, 4, 8].map(n => <option key={n} value={n}>{n}×</option>)}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+          <span>{index + 1} / {times.length}</span>
+          <input aria-label="Jump to UTC timestamp" className="min-w-0 max-w-full rounded-lg border bg-background p-2" type="datetime-local" step="any"
+            value={at.slice(0, 23)} onChange={e => {
+              if (!e.target.value) return
+              const target = Date.parse(e.target.value + 'Z')
+              const next = times.findIndex(t => Date.parse(t) >= target)
+              jump(next === -1 ? last : next)
+            }} />
+        </div>
+      </div>
+      <input className="mt-4 block w-full cursor-pointer accent-blue-600" type="range" min={0} max={last} value={index}
+        aria-label="Recorded timeline" aria-valuetext={timestamp(at) + ' UTC'} disabled={!last}
+        onChange={e => jump(Number(e.target.value))} />
+      <div className="mt-2 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
+        <span>Through <time className="font-medium text-foreground" dateTime={at}>{timestamp(at)} UTC</time></span>
+        <span>1× = one recorded timestamp per second</span>
+      </div>
+    </section>
+    {sensors.filter(s => !series.some(g => g.sensor === s)).map(s =>
+      <p role="status" key={s.sensor_id}>No readings for {s.sensor_name} in this window.</p>)}
+    <div className={'grid gap-4 ' + (panels.length > 1 ? 'xl:grid-cols-2' : '')}>
+      {panels.map((p, i) => <SensorTrendChart key={p.key} panel={p} times={times} at={at} ordinal={i} />)}
+    </div>
+    {panels.length === 2 && <Comparison a={panels[0]} b={panels[1]} />}
+  </>
 }
 
-export default function MonitoringHistory({
-  sensorId,
-  label,
-  unit,
-  hours,
-}: {
-  sensorId: number;
-  label: string;
-  unit: string;
-  hours: number;
-}) {
-  const [history, setHistory] = useState<ReadingResponse>();
-  const [error, setError] = useState(false);
-  const gradient = useId();
-
+export default function MonitoringHistory({ query, sensors }: { query: string; sensors: Sensor[] }) {
+  const [history, setHistory] = useState<History>()
+  const [error, setError] = useState('')
   useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-
-    async function load() {
-      try {
-        const result = await monitoringService.readings(sensorId, hours);
-        if (active) {
-          setHistory(result);
-          setError(false);
-        }
-      } catch {
-        if (active) setError(true);
-      } finally {
-        if (active) timer = window.setTimeout(load, 60_000);
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [sensorId, hours]);
-
-  const { points, days, count, latest, average, peak } = useMemo(() => {
-    const readings = (history?.readings ?? [])
-      .map(({ recorded_at, value }) => ({ time: Date.parse(recorded_at), value }))
-      .filter(({ time, value }) => Number.isFinite(time) && Number.isFinite(value))
-      .sort((a, b) => a.time - b.time);
-
-    const latest = readings.at(-1);
-    const points: { time: number; value: number | null }[] = [];
-    const dailyCounts = new Map<number, number>();
-    let total = 0;
-    let peak = -Infinity;
-
-    for (const reading of readings) {
-      const previous = points.at(-1);
-      if (previous && reading.time - previous.time > 1.5 * HOUR) {
-        points.push({ time: previous.time + HOUR, value: null });
-      }
-      points.push(reading);
-      const day = localMidnight(reading.time);
-      dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1);
-      total += reading.value;
-      peak = Math.max(peak, reading.value);
-    }
-
-    const days: { time: number; count: number }[] = [];
-    if (latest) {
-      const firstDay = localMidnight(latest.time - (hours - 1) * HOUR);
-      for (let time = firstDay; time <= latest.time; time += DAY) {
-        days.push({ time, count: dailyCounts.get(time) ?? 0 });
-      }
-    }
-
-    return {
-      points,
-      days,
-      count: readings.length,
-      latest,
-      average: total / readings.length,
-      peak,
-    };
-  }, [history, hours]);
-
-  const displayValue = (value: number) =>
-    [number.format(value), unit].filter(Boolean).join(" ");
-
-  return (
-    <div className="space-y-4" aria-busy={!history && !error}>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {history ? "Refresh failed. Showing the last loaded readings." : "Could not load readings."}
-          {" "}The dashboard retries automatically.
-        </p>
-      )}
-      {!history && !error && (
-        <Skeleton aria-label="Loading sensor readings" className="h-80 rounded-xl" />
-      )}
-      {history && !latest && (
-        <p role="status" className={card}>No hourly measurements for this sensor.</p>
-      )}
-      {latest && (
-        <>
-          <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {[
-              ["Latest reading", displayValue(latest.value)],
-              ["Period average", displayValue(average)],
-              ["Period peak", displayValue(peak)],
-              ["Hourly readings", number.format(count)],
-            ].map(([name, value]) => (
-              <div key={name} className={card}>
-                <dt className="text-sm text-muted-foreground">{name}</dt>
-                <dd className="mt-2 text-xl font-medium tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <section className={card}>
-            <h3 className="text-lg font-medium">Hourly {label}{unit ? ` (${unit})` : ""}</h3>
-            <p className="text-sm text-muted-foreground">
-              Last reading {formatMYT(latest.time)} MYT · dashed line shows the period average
-            </p>
-            <div className="mt-4 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={points} accessibilityLayer margin={{ right: 16, top: 8 }}>
-                  <defs>
-                    <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--status-processing)" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="var(--status-processing)" stopOpacity={0.04} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="time" type="number" scale="time"
-                    domain={["dataMin", "dataMax"]} tick={axisStyle} minTickGap={28}
-                    tickFormatter={value => (hours === 24 ? hourLabel : dayLabel).format(value)} />
-                  <YAxis width={48} tick={axisStyle} domain={["auto", "auto"]} />
-                  <Tooltip contentStyle={tooltipStyle}
-                    labelFormatter={value => `${formatMYT(Number(value))} MYT`}
-                    formatter={value => [displayValue(Number(value)), label]} />
-                  <ReferenceLine y={average} stroke="var(--muted-foreground)" strokeDasharray="5 4" />
-                  <Area dataKey="value" type="linear" stroke="var(--status-processing)"
-                    fill={`url(#${gradient})`} strokeWidth={2}
-                    dot={count === 1} connectNulls={false} isAnimationActive={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          <section className={card}>
-            <h3 className="text-lg font-medium">Readings by day</h3>
-            <p className="text-sm text-muted-foreground">
-              Hourly samples per calendar day in MYT. The selected window can start or end partway through a day.
-            </p>
-            <div className="mt-4 h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={days} accessibilityLayer margin={{ right: 16, top: 8 }}>
-                  <CartesianGrid stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="time" tick={axisStyle} minTickGap={24}
-                    tickFormatter={value => dayLabel.format(value)} />
-                  <YAxis width={40} allowDecimals={false} tick={axisStyle} />
-                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--muted-foreground)", opacity: 0.1 }}
-                    labelFormatter={value => dayLabel.format(Number(value))} />
-                  <Bar dataKey="count" name="Hourly readings" fill="var(--status-processing)"
-                    radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-        </>
-      )}
-    </div>
-  );
+    const ctrl = new AbortController()
+    monitoringService.history(query, ctrl.signal).then(result => {
+      if (!ctrl.signal.aborted) setHistory(result)
+    }).catch(err => { if (!ctrl.signal.aborted) setError(err.message) })
+    return () => ctrl.abort()
+  }, [query])
+  if (error) return <p role="alert">{error}</p>
+  if (!history) return <Skeleton aria-label="Loading history" className="h-80" />
+  return <Replay history={history} sensors={sensors} />
 }

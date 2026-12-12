@@ -3,20 +3,20 @@ import pytest
 
 from src.chatbot import model
 from src.chatbot.config import chatbot_settings
+from src.company import settings
 from src.chatbot.tools import ChatContext, search_inventory
 
 A, B = "t-search-a", "t-search-b"
 
 
-def wipe(conn):
-    orgs = [A, B]
-    co = "SELECT company_id FROM company WHERE casdoor_org = ANY(%s)"
+def wipe(conn, ids):
+    co = "SELECT company_id FROM company WHERE company_id = ANY(%s)"
     loc = f"SELECT location_id FROM location WHERE company_id IN ({co})"
     dev = f"SELECT device_id FROM device WHERE location_id IN ({loc})"
-    conn.execute(f"DELETE FROM sensor WHERE device_id IN ({dev})", (orgs,))
-    conn.execute(f"DELETE FROM device WHERE location_id IN ({loc})", (orgs,))
-    conn.execute(f"DELETE FROM location WHERE company_id IN ({co})", (orgs,))
-    conn.execute("DELETE FROM company WHERE casdoor_org = ANY(%s)", (orgs,))
+    conn.execute(f"DELETE FROM sensor WHERE device_id IN ({dev})", (ids,))
+    conn.execute(f"DELETE FROM device WHERE location_id IN ({loc})", (ids,))
+    conn.execute(f"DELETE FROM location WHERE company_id IN ({co})", (ids,))
+    conn.execute("DELETE FROM company WHERE company_id = ANY(%s)", (ids,))
 
 
 def add_location(conn, cid, name, address=None, status="active"):
@@ -44,14 +44,13 @@ def add_sensor(conn, did, name, stype, unit, status="active"):
 
 
 @pytest.fixture(autouse=True)
-def inventory():
+def inventory(monkeypatch):
     with psycopg.connect(chatbot_settings.DATABASE_URL, autocommit=True) as conn:
-        wipe(conn)
         cid = {}
+        monkeypatch.setattr(settings, "COMPANY_BY_ORG", cid)
         for org in (A, B):
             cid[org] = conn.execute(
-                "INSERT INTO company (company_name, casdoor_org) VALUES (%s, %s) RETURNING company_id",
-                (org, org),
+                "INSERT INTO company (company_name) VALUES (%s) RETURNING company_id", (org,)
             ).fetchone()[0]
         hall = add_location(conn, cid[A], "Hall A", "1 Main St")
         d1 = add_device(conn, hall, "D1", "t-search-sn-1", "gateway")
@@ -70,7 +69,7 @@ def inventory():
         d5 = add_device(conn, other, "B1", "t-search-sn-5", "gateway")
         add_sensor(conn, d5, "Temp B", "temperature", "C")
         yield
-        wipe(conn)
+        wipe(conn, list(cid.values()))
 
 
 def search(org, query):

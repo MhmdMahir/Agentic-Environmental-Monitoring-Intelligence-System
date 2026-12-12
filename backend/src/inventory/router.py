@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from src.admin.deps import org_admin
+from src.company import resolve_company
 from src.db import get_pool
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -35,10 +36,11 @@ def row(sql: str, params: dict) -> dict:
 
 
 def company_id(user: dict = Depends(org_admin)) -> int:
-    found = rows("SELECT company_id FROM company WHERE casdoor_org = %(org)s", {"org": user["owner"]})
-    if not found:
+    with get_pool().connection() as conn:
+        cid = resolve_company(conn, user["owner"])
+    if cid is None:
         raise HTTPException(403, "No company for this org")
-    return found[0]["company_id"]
+    return cid
 
 
 def require(table: str, key: str, scope: str, id: int, cid: int) -> None:

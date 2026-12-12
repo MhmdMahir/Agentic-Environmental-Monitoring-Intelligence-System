@@ -217,11 +217,9 @@ export function DashboardTopbar({
                 })}
                 aria-label="Account menu"
               >
-                <img
-                  src={currentUser.avatar}
-                  alt=""
-                  className="size-8.5 rounded-lg border bg-muted object-cover"
-                />
+                <span aria-hidden="true" className="grid size-8.5 place-items-center rounded-lg border bg-muted font-semibold">
+                  {currentUser.name.slice(0, 1).toUpperCase()}
+                </span>
                 <CaretDownIcon className="hidden transition-transform md:block" />
               </DropdownMenuTrigger>
               <DropdownMenuContent

@@ -1,5 +1,7 @@
 # Angstrom IoT Environmental Monitoring System
 
+[Run the generalized dashboard](docs/SETUP_DASHBOARD.md) · [Monitoring API and replay](docs/Dashboard%20guide%20documentation.md)
+
 ## Project Overview
 
 The **Angstrom IoT Environmental Monitoring System** is an IoT-based platform developed to monitor environmental conditions and corrosion within company facilities. The system uses IoT devices equipped with multiple sensors to collect real-time environmental measurements, including **silver and copper corrosion detection** and other relevant environmental metrics.

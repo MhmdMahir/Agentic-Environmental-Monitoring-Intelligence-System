@@ -117,11 +117,6 @@ with CSV_FILE.open(
                     "Timestamp must contain timezone"
                 )
 
-            if value < 0:
-                raise ValueError(
-                    "Negative environmental reading"
-                )
-
             location_info = (
                 station_name, latitude, longitude
             )
@@ -182,288 +177,77 @@ if not readings:
 # STEP 2: IMPORT IN ONE DB TRANSACTION
 # =========================================
 
-with psycopg.connect(DATABASE_URL) as conn:
+with psycopg.connect(DATABASE_URL) as conn, conn.cursor() as cur:
+    # Serialize this adapter's imports per company. The ERD deliberately allows
+    # other producers to store multiple observations at the same instant.
+    cur.execute("SELECT company_id FROM company WHERE company_id = %s FOR UPDATE", (COMPANY_ID,))
+    if cur.fetchone() is None:
+        raise RuntimeError(f"Company {COMPANY_ID} not found")
 
-    with conn.cursor() as cur:
-
-        # Confirm company exists
-        cur.execute(
-            "SELECT company_id FROM company "
-            "WHERE company_id = %s",
-            (COMPANY_ID,)
-        )
-
-        if cur.fetchone() is None:
-            raise RuntimeError(
-                f"Company {COMPANY_ID} not found"
-            )
-
-        # Count existing OpenAQ readings
+    devices = {}
+    for station, (name, lat, lon) in locations.items():
+        serial = f"openaq:{COMPANY_ID}:{station}"
         cur.execute("""
-            SELECT COUNT(*)
-            FROM sensor_reading r
-            JOIN sensor s
-              ON s.sensor_id = r.sensor_id
-            JOIN device d
-              ON d.device_id = s.device_id
-            JOIN location l
-              ON l.location_id = d.location_id
-            WHERE l.company_id = %s
-              AND l.external_source = 'openaq'
-              AND r.timeframe = 'hourly'
-        """, (COMPANY_ID,))
-
-        count_before = cur.fetchone()[0]
-
-        # =================================
-        # 3. IMPORT LOCATIONS AND DEVICES
-        # =================================
-
-        location_map = {}
-        device_map = {}
-
-        for external_id, info in locations.items():
-            name, latitude, longitude = info
-
-            cur.execute("""
-                INSERT INTO location (
-                    company_id,
-                    location_name,
-                    latitude,
-                    longitude,
-                    external_source,
-                    external_location_id
-                )
-                VALUES (%s, %s, %s, %s, 'openaq', %s)
-                ON CONFLICT (
-                    company_id,
-                    external_source,
-                    external_location_id
-                )
-                WHERE external_source IS NOT NULL
-                  AND external_location_id IS NOT NULL
-                DO NOTHING
-                RETURNING location_id
-            """, (
-                COMPANY_ID,
-                name,
-                latitude,
-                longitude,
-                external_id,
-            ))
-
-            created = cur.fetchone()
-
-            if created:
-                db_location_id = created[0]
-            else:
-                cur.execute("""
-                    SELECT location_id
-                    FROM location
-                    WHERE company_id = %s
-                      AND external_source = 'openaq'
-                      AND external_location_id = %s
-                """, (COMPANY_ID, external_id))
-
-                db_location_id = cur.fetchone()[0]
-
-            location_map[external_id] = db_location_id
-
-            serial = (
-                f"openaq:{COMPANY_ID}:{external_id}"
-            )
-
-            cur.execute("""
-                INSERT INTO device (
-                    location_id,
-                    device_name,
-                    serial_no,
-                    device_type,
-                    data_source
-                )
-                VALUES (
-                    %s, %s, %s,
-                    'external_station', 'openaq'
-                )
-                ON CONFLICT (serial_no)
-                DO NOTHING
-                RETURNING device_id
-            """, (
-                db_location_id,
-                f"OpenAQ - {name}",
-                serial,
-            ))
-
-            created = cur.fetchone()
-
-            if created:
-                db_device_id = created[0]
-            else:
-                cur.execute("""
-                    SELECT
-                        device_id,
-                        location_id,
-                        data_source
-                    FROM device
-                    WHERE serial_no = %s
-                """, (serial,))
-
-                existing = cur.fetchone()
-
-                if (
-                    existing is None
-                    or existing[1] != db_location_id
-                    or existing[2] != "openaq"
-                ):
-                    raise RuntimeError(
-                        "Conflicting device: " + serial
-                    )
-
-                db_device_id = existing[0]
-
-            device_map[external_id] = db_device_id
-
-        # =================================
-        # 4. IMPORT SENSORS
-        # =================================
-
-        sensor_map = {}
-
-        for external_sensor_id, info in sensors.items():
-            external_location_id, parameter, unit = info
-
-            device_id = device_map[external_location_id]
-
-            cur.execute("""
-                INSERT INTO sensor (
-                    device_id,
-                    sensor_name,
-                    sensor_type,
-                    unit,
-                    external_sensor_id
-                )
-                VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (
-                    device_id,
-                    external_sensor_id
-                )
-                WHERE external_sensor_id IS NOT NULL
-                DO NOTHING
-                RETURNING sensor_id
-            """, (
-                device_id,
-                f"OpenAQ {parameter}",
-                parameter,
-                unit,
-                external_sensor_id,
-            ))
-
-            created = cur.fetchone()
-
-            if created:
-                db_sensor_id = created[0]
-            else:
-                cur.execute("""
-                    SELECT
-                        sensor_id,
-                        sensor_type,
-                        unit
-                    FROM sensor
-                    WHERE device_id = %s
-                      AND external_sensor_id = %s
-                """, (device_id, external_sensor_id))
-
-                existing = cur.fetchone()
-
-                if (
-                    existing is None
-                    or existing[1] != parameter
-                    or existing[2] != unit
-                ):
-                    raise RuntimeError(
-                        "Conflicting sensor: "
-                        + external_sensor_id
-                    )
-
-                db_sensor_id = existing[0]
-
-            sensor_map[external_sensor_id] = db_sensor_id
-
-        # =================================
-        # 5. IMPORT READINGS IN BATCHES
-        # =================================
-
-        insert_sql = """
-            INSERT INTO sensor_reading (
-                sensor_id,
-                recorded_at,
-                value,
-                unit,
-                quality_status,
-                timeframe
-            )
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (
-                sensor_id,
-                recorded_at
-            )
-            WHERE timeframe = 'hourly'
-            DO NOTHING
-        """
-
-        batch = []
-        batch_size = 1000
-
-        for key, reading in readings.items():
-            external_sensor_id, timestamp = key
-            value, unit = reading
-
-            batch.append((
-                sensor_map[external_sensor_id],
-                timestamp,
-                value,
-                unit,
-                "unverified",
-                "hourly",
-            ))
-
-            if len(batch) >= batch_size:
-                cur.executemany(insert_sql, batch)
-                batch.clear()
-
-        if batch:
-            cur.executemany(insert_sql, batch)
-
-        # Count OpenAQ readings after import
+            SELECT d.device_id, l.company_id FROM device d
+            JOIN location l USING (location_id) WHERE d.serial_no = %s
+        """, (serial,))
+        existing = cur.fetchone()
+        if existing:
+            if existing[1] != COMPANY_ID:
+                raise RuntimeError(f"Conflicting device ownership for {serial}")
+            devices[station] = existing[0]
+            continue
         cur.execute("""
-            SELECT COUNT(*)
-            FROM sensor_reading r
-            JOIN sensor s
-              ON s.sensor_id = r.sensor_id
-            JOIN device d
-              ON d.device_id = s.device_id
-            JOIN location l
-              ON l.location_id = d.location_id
-            WHERE l.company_id = %s
-              AND l.external_source = 'openaq'
-              AND r.timeframe = 'hourly'
-        """, (COMPANY_ID,))
+            INSERT INTO location (company_id, location_name, latitude, longitude)
+            VALUES (%s, %s, %s, %s) RETURNING location_id
+        """, (COMPANY_ID, name, lat, lon))
+        location_id = cur.fetchone()[0]
+        cur.execute("""
+            INSERT INTO device (location_id, device_name, serial_no, device_type)
+            VALUES (%s, %s, %s, 'external_station') RETURNING device_id
+        """, (location_id, f"OpenAQ - {name}", serial))
+        devices[station] = cur.fetchone()[0]
 
-        count_after = cur.fetchone()[0]
+    sensor_map = {}
+    for external_id, (station, parameter, unit) in sensors.items():
+        device = devices[station]
+        name = f"OpenAQ {parameter} #{external_id}"
+        cur.execute("""
+            SELECT sensor_id, sensor_type, unit FROM sensor
+            WHERE device_id = %s AND sensor_name = %s
+        """, (device, name))
+        matches = cur.fetchall()
+        if matches:
+            if len(matches) != 1 or matches[0][1:] != (parameter, unit):
+                raise RuntimeError(f"Conflicting sensor {name}")
+            sensor_map[external_id] = matches[0][0]
+        else:
+            cur.execute("""
+                INSERT INTO sensor (device_id, sensor_name, sensor_type, unit)
+                VALUES (%s, %s, %s, %s) RETURNING sensor_id
+            """, (device, name, parameter, unit))
+            sensor_map[external_id] = cur.fetchone()[0]
 
-    # Commit happens automatically on success.
-    # Exceptions trigger rollback.
+    times = [t for _, t in readings]
+    cur.execute("""
+        SELECT sensor_id, recorded_at, value, unit FROM sensor_reading
+        WHERE sensor_id = ANY(%s) AND recorded_at BETWEEN %s AND %s AND timeframe = 'hourly'
+    """, (list(sensor_map.values()), min(times), max(times)))
+    stored = {(sid, time): (value, unit) for sid, time, value, unit in cur}
+    inserted = 0
+    with cur.copy("""
+        COPY sensor_reading (sensor_id, recorded_at, value, unit, quality_status, timeframe)
+        FROM STDIN
+    """) as copy:
+        for (external_id, time), (value, unit) in readings.items():
+            sid = sensor_map[external_id]
+            if (sid, time) in stored:
+                if stored[sid, time] != (value, unit):
+                    raise ValueError(f"Conflicting stored observation for {sid} at {time}")
+                continue
+            copy.write_row((sid, time, value, unit, "unverified", "hourly"))
+            inserted += 1
 
-
-print("\n=== IMPORT COMPLETED ===")
 print(f"Company ID: {COMPANY_ID}")
-print(f"Locations processed: {len(location_map)}")
-print(f"Devices processed: {len(device_map)}")
-print(f"Sensors processed: {len(sensor_map)}")
-print(f"Unique CSV readings: {len(readings)}")
-print(f"New readings inserted: {count_after - count_before}")
-print(
-    f"Readings already present: "
-    f"{len(readings) - (count_after - count_before)}"
-)
-print(f"Total OpenAQ hourly readings: {count_after}")
+print(f"New readings inserted: {inserted}")
+print(f"Readings already present: {len(readings) - inserted}")

@@ -22,7 +22,7 @@ API for the Armstrong Environment Monitor: Casdoor login, user admin, inventory 
 | Config | **pydantic-settings** | Each feature reads its own vars from `backend/.env` |
 | Login and users | **Casdoor** (`casdoor` SDK) + `pyjwt` | Casdoor owns users, passwords, roles. We store none of them |
 | App data | **Postgres 17** + **psycopg 3** (`psycopg_pool`) | Raw SQL, no ORM. Pool in `src/db.py` |
-| Chatbot | **LangChain** + **LangGraph** + **Gemini** (`langchain-google-genai`) | Chat history in Postgres via `PostgresSaver` |
+| Chatbot | **LangChain** + **LangGraph** + **Gemini** (`langchain-google-genai`) | In memory or a separate database via `PostgresSaver` |
 | Tests | **pytest** + FastAPI `TestClient` | In `tests/` |
 | Evals | **MLflow** | In `evals/`. Needs `requirements-eval.txt` |
 
@@ -30,34 +30,22 @@ There is no ORM and no migration tool. SQL is plain strings in the routers and `
 
 ## Start
 
-Needs Python 3.11+, Docker, and the repo's `docker-compose.yml` running (Casdoor and Postgres). First time on a machine: follow [docs/SETUP.md](../docs/SETUP.md) to create the Casdoor org, app and test user.
-
-1. `cd backend && python3 -m venv .venv && source .venv/bin/activate`
-2. `pip install -r requirements.txt`
-3. `cp .env.example .env`, then fill it in (table below)
-4. From the repo root: `docker compose up -d casdoor database`
-5. Create the app database and run the migrations by hand, in order:
-   ```
-   docker compose exec database createdb -U admin armstrong
-   psql "$DATABASE_URL" -f backend/migrations/001_init.sql
-   psql "$DATABASE_URL" -f backend/migrations/002_company_casdoor_org.sql
-   ```
-6. `python -m src.main` from `backend/`. API on http://localhost:8080, interactive docs at http://localhost:8080/docs
-
-Run commands from `backend/`. Imports are `src.x`, so `python -m src.main` works and `python src/main.py` does not.
+Follow [dashboard setup](../docs/SETUP_DASHBOARD.md) for the database, Casdoor, organization mapping and local server commands. Use port 8001 with Vite. See the [monitoring API guide](../docs/Dashboard%20guide%20documentation.md) for data retrieval and replay.
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
 | `CASDOOR_ENDPOINT`, `CASDOOR_CLIENT_ID`, `CASDOOR_CLIENT_SECRET`, `CASDOOR_ORG`, `CASDOOR_APP` | `src/auth/config.py` | From the Casdoor application page. **Required**: the app won't boot without them |
 | `REDIRECT_URI` | `src/auth/config.py` | Must match the redirect URL registered in Casdoor |
 | `DATABASE_URL` | `src/chatbot/config.py`, `src/db.py` | **Required**. Postgres with the app schema |
+| `COMPANY_BY_ORG` | `src/company.py` | JSON mapping from Casdoor owner names to company IDs |
+| `CHAT_DATABASE_URL` | `src/chatbot/model.py` | Optional separate database for chat checkpoints |
 | `GOOGLE_API_KEY` | `src/chatbot/config.py` | Only needed when the chat is actually used |
 | `SMTP_*` | `src/admin/config.py` | Only needed to send invite emails |
 | `EVAL_OWNER`, `EVAL_USER` | `evals/` | A real Casdoor org and user from your dev DB |
 
 Never commit `.env`. It holds the Casdoor client secret.
 
-The frontend dev server proxies `/auth`, `/admin`, `/chat`, `/inventory` to `:8080`. A new router prefix needs adding to the proxy in `frontend/vite.config.ts`.
+The frontend dev server proxies `/auth`, `/admin`, `/chat`, `/inventory`, `/monitoring` to `:8001`. A new router prefix needs adding to the proxy in `frontend/vite.config.ts`.
 
 ## The architecture
 
@@ -109,7 +97,7 @@ sequenceDiagram
         OA-->>U: 403 Org admin only
     end
     OA->>CI: user
-    CI->>DB: SELECT company_id WHERE casdoor_org = user.owner
+    CI->>DB: Verify company ID mapped from signed user.owner
     alt no company for this org
         CI-->>U: 403 No company for this org
     end
@@ -124,7 +112,7 @@ sequenceDiagram
 ```
 backend/
   src/
-    main.py              builds the app, mounts the four routers, runs uvicorn on :8080
+    main.py              builds the app, mounts the five routers, runs uvicorn on :8080
     db.py                get_pool(): shared Postgres pool
     auth/                login, callback, /me, logout, password change
       service.py         the Casdoor SDK client and the in-memory `sessions` dict
@@ -241,9 +229,7 @@ Rules:
 
 ## Change the database
 
-1. Add a **new** numbered file: `migrations/003_<what>.sql`, wrapped in `BEGIN; ... COMMIT;`. Never edit an old one.
-2. Run it by hand: `psql "$DATABASE_URL" -f backend/migrations/003_<what>.sql`.
-3. Tell teammates to run it too. There is no migration tool and no record of which files ran.
+The active ERD is `migrations/001_init.sql`. Keep provider details in adapters and use the existing relationships. Files under `legacy/` are retained for historical reference.
 
 `"user"` is a reserved word in Postgres, so always quote it. `get_database_schema` lets the chatbot read the live schema, so a new table is visible to it with no code change.
 

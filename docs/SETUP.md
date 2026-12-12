@@ -1,3 +1,5 @@
+> **Legacy instructions for the earlier branch.** On `mahir-dashboard-generalized`, use [dashboard setup](SETUP_DASHBOARD.md) and the [monitoring API guide](Dashboard%20guide%20documentation.md). Only migration 001 belongs in a new dashboard database.
+
 # Setup Guide (from zero)
 
 This gets the app running on your own computer. Follow the steps in order and do not skip any.

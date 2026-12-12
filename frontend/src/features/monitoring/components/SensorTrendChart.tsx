@@ -1,150 +1,110 @@
-import { useMemo } from "react";
-
+import { useId } from 'react'
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer,
+  Scatter, ScatterChart, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import { formatNumber, paired, snapshot, timestamp, trace } from '../replay'
+import type { Sensor } from '../services/monitoringService'
 
-import type { Reading } from "../services/monitoringService";
+type Panel = ReturnType<typeof snapshot> & { sensor: Sensor }
+const colors = ['#3169db', '#0c9986']
+const tick = { fill: 'var(--muted-foreground)', fontSize: 11 }
+const tooltip = { backgroundColor: 'var(--background)', borderColor: 'var(--border)', borderRadius: 10, fontSize: 13 }
+const panelClass = 'min-w-0 rounded-xl border p-4 md:p-5'
+const axisTime = (ms: number) => new Date(ms).toISOString().slice(5, 16).replace('T', ' ')
 
-type SensorTrendChartProps = {
-  title: string;
-  unit: string;
-  readings: Reading[];
-};
-
-type TrendPoint = {
-  timestamp: number;
-  value: number;
-};
-
-export function formatMYT(value: string | number | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "Unknown time";
-
-  return date.toLocaleString("en-MY", {
-    timeZone: "Asia/Kuala_Lumpur",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-export function getFreshness(recordedAt: string | null): {
-  label: string;
-  age: string;
-  color: string;
-} {
-  if (!recordedAt) {
-    return {
-      label: "No data",
-      age: "No measurement",
-      color: "text-muted-foreground",
-    };
+export default function SensorTrendChart({ panel, times, at, ordinal }: {
+  panel: Panel; times: string[]; at: string; ordinal: number
+}) {
+  const id = useId()
+  const { sensor, latest, visible, min, max, average } = panel
+  const color = colors[ordinal % colors.length]
+  const start = Date.parse(times[0])
+  const end = Date.parse(times[times.length - 1])
+  const points = trace(visible).map(row => ({ ...row, ms: Date.parse(row.recorded_at) }))
+  const days = new Map<string, number>()
+  for (const row of visible) {
+    const day = row.recorded_at.slice(0,10)
+    days.set(day, (days.get(day) ?? 0) + 1)
   }
-
-  const recordedTime = new Date(recordedAt).getTime();
-
-  if (!Number.isFinite(recordedTime)) {
-    return {
-      label: "Unknown",
-      age: "Invalid timestamp",
-      color: "text-muted-foreground",
-    };
-  }
-
-  const ageMinutes = Math.max(
-    0,
-    Math.round((Date.now() - recordedTime) / 60000)
-  );
-  const age =
-    ageMinutes < 60
-      ? `${ageMinutes}m ago`
-      : `${Math.floor(ageMinutes / 60)}h ${ageMinutes % 60}m ago`;
-
-  if (ageMinutes <= 90) {
-    return { label: "Fresh", age, color: "text-green-600" };
-  }
-
-  if (ageMinutes <= 360) {
-    return { label: "Delayed", age, color: "text-amber-600" };
-  }
-
-  return { label: "Stale", age, color: "text-red-600" };
-}
-
-export default function SensorTrendChart({
-  title,
-  unit,
-  readings,
-}: SensorTrendChartProps) {
-  const data = useMemo<TrendPoint[]>(
-    () =>
-      readings
-        .map((reading) => ({
-          timestamp: new Date(reading.recorded_at).getTime(),
-          value: reading.value,
-        }))
-        .filter(
-          (point) =>
-            Number.isFinite(point.timestamp) &&
-            Number.isFinite(point.value)
-        )
-        .sort((a, b) => a.timestamp - b.timestamp),
-    [readings]
-  );
-
-  return (
-    <section className="h-72 rounded-xl border bg-card p-4">
-      {data.length === 0 ? (
-        <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-          No {title.toLowerCase()} data available.
+  return <section className={panelClass} aria-label={'History for ' + sensor.sensor_name}>
+    <h2 className="flex items-center gap-2 break-all text-lg font-semibold">
+      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      {sensor.sensor_type} {latest?.unit && ' · ' + latest.unit}
+    </h2>
+    <p className="mt-1 break-words text-xs text-muted-foreground">
+      {sensor.location_name} / {sensor.device_name} / {sensor.sensor_name} · ID {sensor.sensor_id}
+    </p>
+    {!latest ? <p className="mt-6 text-sm">No reading yet at this timestamp.</p> : <>
+      <dl className="my-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        {([['Latest', latest.value], ['Average', average], ['Minimum', min], ['Maximum', max]] as const).map(([name, value]) =>
+          <div key={name}><dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="mt-1 break-words text-xl font-semibold tabular-nums">{formatNumber(value)}</dd></div>)}
+      </dl>
+      {visible.length > 1 && end > start &&
+        <div className="h-56">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={points} margin={{ top: 10, right: 12 }}>
+              <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={color} stopOpacity={0.24} />
+                <stop offset="100%" stopColor={color} stopOpacity={0.01} />
+              </linearGradient></defs>
+              <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
+              <XAxis type="number" dataKey="ms" domain={[start, end]} tick={tick} minTickGap={24}
+                tickFormatter={n => end - start < 60000 ? new Date(n).toISOString().slice(11,23) : axisTime(n)} />
+              <YAxis width={54} domain={['auto', 'auto']} tick={tick} />
+              <Tooltip contentStyle={tooltip} labelFormatter={(_, payload) => {
+                const time = payload[0]?.payload?.recorded_at
+                return time ? timestamp(time) + ' UTC' : ''
+              }} />
+              <ReferenceLine y={average} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
+              <ReferenceLine x={Date.parse(at)} stroke={color} />
+              <Area type="linear" dataKey="value" name={sensor.sensor_type} strokeWidth={2} stroke={color}
+                fill={'url(#' + id + ')'} dot={points.length < 35} isAnimationActive={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {visible.length.toLocaleString()} observations · {latest.unit || 'Unit unspecified'} · {latest.timeframe || 'Interval unspecified'}
+        {visible.length > 1 && end > start && ' · Dashed line shows mean'}
+        {points.length < visible.length && ' · Chart shows sampled extrema'}
+        <br />Last observation {timestamp(latest.recorded_at)} UTC {latest.quality_status && ' · ' + latest.quality_status}
+      </p>
+      {days.size > 1 && <div className="mt-4 border-t pt-4">
+        <h3 className="text-sm font-medium">Observations by day · UTC</h3>
+        <div className="mt-2 h-28">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={Array.from(days, ([day, count]) => ({ day, count }))}>
+              <XAxis dataKey="day" tick={tick} tickFormatter={d => d.slice(5)} minTickGap={16} />
+              <YAxis width={40} tick={tick} allowDecimals={false} />
+              <Tooltip contentStyle={tooltip} />
+              <Bar dataKey="count" fill={color} radius={[4,4,0,0]} maxBarSize={40} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={data}
-            margin={{ top: 8, right: 8, bottom: 8, left: 0 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis
-              dataKey="timestamp"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              tickFormatter={(value) =>
-                new Date(Number(value)).toLocaleDateString("en-MY", {
-                  timeZone: "Asia/Kuala_Lumpur",
-                })
-              }
-              minTickGap={24}
-            />
-            <YAxis width={52} />
-            <Tooltip
-              labelFormatter={(value) => formatMYT(Number(value))}
-              formatter={(value) => [
-                `${Number(value).toFixed(2)} ${unit}`,
-                title,
-              ]}
-            />
-            <Line
-              type="monotone"
-              dataKey="value"
-              name={title}
-              stroke="#2563eb"
-              strokeWidth={2}
-              dot={false}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      )}
-    </section>
-  );
+      </div>}
+    </>}
+  </section>
+}
+
+export function Comparison({ a, b }: { a: Panel; b: Panel }) {
+  if (!a.latest || !b.latest || a.sensor.sensor_id === b.sensor.sensor_id) return null
+  const pairs = paired(a.visible, b.visible)
+  if (pairs.length < 2) return <p role="status" className="text-sm">A comparison plot needs two shared timestamps with one reading per sensor.</p>
+  const name = (panel: Panel) => [panel.sensor.sensor_type, panel.latest?.unit, 'ID ' + panel.sensor.sensor_id].filter(Boolean).join(' · ')
+  return <section className={panelClass} aria-label="Paired readings">
+    <h2 className="font-semibold">Paired readings</h2>
+    <p className="mb-3 text-sm text-muted-foreground">{pairs.length} shared timestamps · X {name(a)} · Y {name(b)}</p>
+    <div className="h-56">
+      <ResponsiveContainer width="100%" height="100%">
+        <ScatterChart margin={{ right: 20, top: 10 }}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 4" />
+          <XAxis dataKey="x" type="number" name={name(a)} domain={['auto','auto']} tick={tick} />
+          <YAxis dataKey="y" type="number" name={name(b)} domain={['auto','auto']} tick={tick} />
+          <Tooltip contentStyle={tooltip} />
+          <Scatter data={pairs} fill={colors[1]} fillOpacity={0.6} isAnimationActive={false} />
+        </ScatterChart>
+      </ResponsiveContainer>
+    </div>
+  </section>
 }

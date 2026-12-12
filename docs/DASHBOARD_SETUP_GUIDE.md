@@ -1,3 +1,5 @@
+> **Legacy instructions for the earlier branch.** On `mahir-dashboard-generalized`, use [dashboard setup](SETUP_DASHBOARD.md) and the [monitoring API guide](Dashboard%20guide%20documentation.md). Only migration 001 belongs in a new dashboard database.
+
 # Angstrom Environmental Dashboard — Beginner Implementation Guide
 
 **Repository:** [armstrong-environment-monitor — `mahir` branch](https://github.com/MhmdMahir/armstrong-environment-monitor/tree/mahir)  
