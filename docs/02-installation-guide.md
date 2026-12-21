@@ -25,6 +25,27 @@ if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env
 ```
 Follow [Casdoor one-time organization, app and user configuration](SETUP.md) at http://localhost:8000, change the initial password, and set the redirect exactly http://localhost:5173/auth/callback. Fill CASDOOR_ENDPOINT, CASDOOR_CLIENT_ID, CASDOOR_CLIENT_SECRET, CASDOOR_ORG, CASDOOR_APP, REDIRECT_URI and DATABASE_URL in backend/.env. Set GOOGLE_API_KEY only if testing chat; SMTP_* only for mail features. Use the actual local database/config values; do not copy credentials into a public document.
 
+## Initialize the application database (new development database only)
+
+Casdoor's identity database is not the application database. The backend README specifies an app database named armstrong with the supplied local PostgreSQL role admin. From the repository root, first confirm that the database does not already exist:
+
+```powershell
+docker compose exec database psql -U admin -d postgres -l
+```
+
+If armstrong is absent, create it and apply both migrations in order. Do not repeat this on a populated/shared database. These commands use the PostgreSQL client inside the container:
+
+```powershell
+docker compose exec database createdb -U admin armstrong
+docker compose cp backend/migrations/001_init.sql database:/tmp/001_init.sql
+docker compose cp backend/migrations/002_company_casdoor_org.sql database:/tmp/002_company_casdoor_org.sql
+docker compose exec database psql -v ON_ERROR_STOP=1 -U admin -d armstrong -f /tmp/001_init.sql
+docker compose exec database psql -v ON_ERROR_STOP=1 -U admin -d armstrong -f /tmp/002_company_casdoor_org.sql
+docker compose exec database psql -U admin -d armstrong -c "\\dt"
+```
+
+Expect application tables. Confirm DATABASE_URL in backend/.env targets the armstrong database using the approved local credentials. If using an existing database, coordinate migration status with its owner; this project does not track migrations automatically. See [backend start guide](../backend/README.md#start). Do not paste DATABASE_URL into issues or logs.
+
 Terminal A:
 ```powershell
 cd backend
