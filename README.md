@@ -98,3 +98,9 @@ Step-by-step guide for beginners: [docs/SETUP.md](docs/SETUP.md).
 ## Code Wiki
 
 Generated overview of the codebase: [Open the wiki](https://gistcdn.githack.com/tzhenyu/c4f93e7ce3a49df09db265e7edc8d9d1/raw/index.html).
+
+## Beginner documentation
+
+- [Project overview and architecture](docs/01-project-overview.md)
+- [Windows installation and configuration](docs/02-installation-guide.md)
+- [Usage, testing, troubleshooting and recovery](docs/03-usage-testing-recovery.md)
